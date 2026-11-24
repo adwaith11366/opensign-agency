@@ -1,0 +1,152 @@
+// The agency's database (see driver.js: a local SQLite file, or Turso when hosted).
+// It is the source of truth; the Google Sheet ledger is a mirror of the tasks table.
+
+import { openDatabase } from './driver.js';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+const DB_PATH = process.env.DATABASE_PATH || './data/agency.db';
+if (DB_PATH !== ':memory:') mkdirSync(dirname(DB_PATH), { recursive: true });
+
+export const db = openDatabase(DB_PATH);
+
+db.exec(`
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id          TEXT UNIQUE,
+  title            TEXT NOT NULL,
+  description      TEXT NOT NULL DEFAULT '',
+  assigned_by      TEXT NOT NULL,
+  agent            TEXT NOT NULL,
+  priority         TEXT NOT NULL,
+  status           TEXT NOT NULL,
+  deadline         TEXT,
+  parent_task_id   TEXT,
+  output_link      TEXT,
+  output_summary   TEXT,
+  blocked_reason   TEXT,
+  created_at       TEXT NOT NULL,
+  started_at       TEXT,
+  completed_at     TEXT,
+  updated_at       TEXT NOT NULL,
+  sheet_synced_at  TEXT,
+  sheet_error      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(agent);
+
+CREATE TABLE IF NOT EXISTS task_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id      TEXT NOT NULL,
+  at           TEXT NOT NULL,
+  actor        TEXT NOT NULL,
+  from_status  TEXT,
+  to_status    TEXT,
+  note         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_events_task ON task_events(task_id);
+
+CREATE TABLE IF NOT EXISTS leads (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  name           TEXT NOT NULL,
+  category       TEXT,
+  address        TEXT,
+  district       TEXT,
+  phone          TEXT,
+  email          TEXT,
+  website        TEXT,
+  instagram      TEXT,
+  facebook       TEXT,
+  lat            REAL,
+  lon            REAL,
+  source         TEXT NOT NULL,
+  source_ref     TEXT UNIQUE,
+  missing        TEXT,
+  status         TEXT NOT NULL DEFAULT 'New',
+  notes          TEXT,
+  found_by_task  TEXT,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+
+-- Everything an employee produces: outreach drafts, posts, brand kits, sites, chatbots, audits, briefs.
+CREATE TABLE IF NOT EXISTS outputs (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id       TEXT,
+  agent         TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  title         TEXT NOT NULL,
+  platform      TEXT,
+  body          TEXT,
+  path          TEXT,
+  lead_id       INTEGER,
+  client_slug   TEXT,
+  status        TEXT NOT NULL DEFAULT 'draft',
+  boss_comment  TEXT,
+  created_at    TEXT NOT NULL,
+  approved_at   TEXT,
+  published_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_outputs_kind ON outputs(kind, status);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  client_slug  TEXT NOT NULL,
+  name         TEXT,
+  contact      TEXT,
+  when_text    TEXT,
+  party_size   TEXT,
+  message      TEXT,
+  source       TEXT,
+  created_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread      TEXT NOT NULL,
+  role        TEXT NOT NULL,
+  content     TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chat_thread ON chat_messages(thread, id);
+
+-- Demo sites, brand kits, audits: kept here too, because free hosts wipe their disk on restart.
+CREATE TABLE IF NOT EXISTS files (
+  path        TEXT PRIMARY KEY,
+  content     TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key    TEXT PRIMARY KEY,
+  value  TEXT
+);
+`);
+
+export const nowIso = () => new Date().toISOString();
+
+export function getSetting(key, fallback = null) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+
+export function setSetting(key, value) {
+  db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
+    key,
+    value == null ? null : String(value),
+  );
+}
+
+/** Run fn inside a transaction. */
+export function tx(fn) {
+  db.exec('BEGIN');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}

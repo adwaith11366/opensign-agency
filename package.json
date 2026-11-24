@@ -1,0 +1,29 @@
+{
+  "name": "opensign-agency",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenSign Studio: an autonomous AI agency of 8 AI employees, with a Google Sheet ledger and a daily email brief.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "setup:sheet": "node scripts/setup-sheet.js",
+    "ledger": "node scripts/show-ledger.js",
+    "setup:gmail": "node scripts/setup-gmail.js",
+    "task:add": "node scripts/add-task.js",
+    "task:update": "node scripts/update-task.js",
+    "brief": "node scripts/send-daily-brief.js",
+    "brief:preview": "node scripts/send-daily-brief.js --dry-run",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
+    "@googleapis/sheets": "^9.0.0",
+    "chart.js": "^4.6.1",
+    "express": "^5.3.0",
+    "libsql": "^0.5.29",
+    "nodemailer": "^6.9.16"
+  }
+}

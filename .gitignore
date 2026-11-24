@@ -1,0 +1,8 @@
+node_modules/
+.env
+*.key.json
+service-account*.json
+out/
+data/
+# copies the kit installer keeps for its own upgrades
+employees/*/.upgrade/

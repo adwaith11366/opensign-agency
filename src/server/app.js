@@ -1,0 +1,234 @@
+// HTTP server: Boss Command Center (login, API, dashboard), client demo sites and their public endpoints.
+import express from 'express';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { EMPLOYEES, findEmployee } from '../config/employees.js';
+import { db } from '../db/index.js';
+import { addBooking, getChatHistory, listBookings, listLeads, listOutputs } from '../db/records.js';
+import { TaskError, countByStatus, createTask, editTask, getTask, getTaskEvents, listTasks, setStatus } from '../workflow/tasks.js';
+import { runningTasks } from '../workflow/worker.js';
+import { ApprovalError, decide } from '../workflow/approvals.js';
+import { agencyReport, reportCsv, rangeFor } from '../reports/agency.js';
+import { buildBriefFromDb, emailConfigured, sendDailyBrief } from '../reports/brief-service.js';
+import { chat } from '../chat/assistant.js';
+import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
+import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
+import { ledgerStatus } from '../ledger/sync.js';
+import { checkCredentials, clearCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
+import { getSetting, setSetting } from '../db/index.js';
+import { FILES_DIR, SITES_DIR } from '../employees/common.js';
+import { kitFor } from '../employees/kit.js';
+
+const PUBLIC_DIR = resolve('public');
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  // Only a tunnel on this PC may tell us the visitor's real address and protocol.
+  // On Render there is exactly one proxy in front (TRUST_PROXY=1).
+  app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 'loopback');
+  app.use(express.json({ limit: '200kb' }));
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('X-Robots-Tag', 'noindex');
+    next();
+  });
+
+  const wrap = (fn) => async (req, res) => {
+    try {
+      await fn(req, res);
+    } catch (err) {
+      const status = err instanceof TaskError || err instanceof ApprovalError ? 400 : 500;
+      if (status === 500) console.error(err);
+      res.status(status).json({ error: err.message });
+    }
+  };
+
+  // ---------- public ----------
+  app.get('/', (req, res) => res.redirect(sessionUser(req) ? '/app' : '/login'));
+  app.get('/login', (req, res) => res.sendFile(join(PUBLIC_DIR, 'login.html')));
+  app.get('/health', (req, res) => res.json({ ok: true }));
+  app.post('/api/login', (req, res) => {
+    if (!loginAllowed(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes.' });
+    const { username, password } = req.body || {};
+    if (!checkCredentials(String(username || ''), String(password || ''))) {
+      loginFailed(req.ip);
+      return res.status(401).json({ error: 'Wrong username or password' });
+    }
+    issueCookie(res, username, req.secure);
+    res.json({ ok: true });
+  });
+  app.post('/api/logout', (req, res) => {
+    clearCookie(res);
+    res.json({ ok: true });
+  });
+
+  // Client demo sites, the chat widget, and their public endpoints.
+  // Pages are written by the AI model, so they run sandboxed (no access to the Boss's session),
+  // and only approved ones are public; drafts are for the signed-in Boss.
+  app.use('/sites', (req, res, next) => {
+    const slug = req.path.split('/')[1] || '';
+    if (!/^[a-z0-9-]+$/.test(slug) || /\.json$/i.test(req.path)) return res.status(404).send('Not found');
+    const approved = db.prepare("SELECT 1 FROM outputs WHERE kind = 'site' AND client_slug = ? AND status IN ('approved','published') LIMIT 1").get(slug);
+    if (!approved && !sessionUser(req)) return res.status(404).send('Not found');
+    res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups');
+    next();
+  }, express.static(resolve(SITES_DIR), { index: 'index.html', dotfiles: 'deny' }));
+  // Sandboxed pages have no origin of their own, so the public endpoints must allow any origin (no cookies involved).
+  app.use(['/api/public', '/widget'], (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
+  app.post('/api/public/booking/:slug', rateLimit('booking', 10, 600000));
+  app.post('/api/public/chat/:slug', rateLimit('chat', 20, 600000));
+  app.get('/widget/chatbot.js', (req, res) => res.sendFile(join(PUBLIC_DIR, 'widget', 'chatbot.js')));
+  app.post('/api/public/booking/:slug', wrap((req, res) => {
+    const slug = req.params.slug;
+    if (!/^[a-z0-9-]+$/.test(slug) || !existsSync(join(SITES_DIR, slug))) return res.status(404).json({ error: 'Unknown site' });
+    const b = req.body || {};
+    if (!b.name || !b.contact) return res.status(400).json({ error: 'Name and contact are required' });
+    const clip = (v) => (v == null ? null : String(v).slice(0, 300));
+    addBooking({ client_slug: slug, name: clip(b.name), contact: clip(b.contact), when_text: clip(b.when), party_size: clip(b.party_size), message: clip(b.message), source: 'form' });
+    res.json({ ok: true });
+  }));
+  app.get('/api/public/chat/:slug', (req, res) => {
+    const kb = loadKnowledge(req.params.slug);
+    if (!kb) return res.status(404).json({ error: 'No chatbot' });
+    res.json({ business_name: kb.business_name, greeting: kb.greeting });
+  });
+  app.post('/api/public/chat/:slug', wrap(async (req, res) => {
+    const { message, history } = req.body || {};
+    if (!message || String(message).length > 1000) return res.status(400).json({ error: 'Message required (max 1000 characters)' });
+    if (!aiAvailable()) return res.status(503).json({ error: 'Chatbot is offline' });
+    const hist = Array.isArray(history) ? history.slice(-10).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content).slice(0, 1000) })) : [];
+    const out = await answerVisitor(req.params.slug, hist, String(message));
+    res.json({ reply: out.reply, booked: Boolean(out.booking) });
+  }));
+
+  // ---------- Boss only ----------
+  app.use(['/app', '/files', '/api'], requireBoss);
+  app.get('/app', (req, res) => res.sendFile(join(PUBLIC_DIR, 'app.html')));
+  app.use('/files', (req, res, next) => {
+    res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data:; script-src 'none'");
+    next();
+  }, express.static(resolve(FILES_DIR), { dotfiles: 'deny' }));
+  app.use('/assets', express.static(PUBLIC_DIR));
+  app.get('/vendor/chart.js', (req, res) => res.sendFile(resolve('node_modules/chart.js/dist/chart.umd.min.js')));
+
+  app.get('/api/system', wrap(async (req, res) => {
+    res.json({
+      ai: { available: aiAvailable(), model: MODEL, provider: PROVIDER, problem: aiProblem() },
+      ledger: await ledgerStatus(),
+      email: { configured: emailConfigured(), lastBriefDay: getSetting('last_brief_day') },
+      briefTime: process.env.BRIEF_TIME || '08:00',
+      timezone: process.env.AGENCY_TIMEZONE || 'Europe/Riga',
+    });
+  }));
+
+  app.get('/api/employees', wrap((req, res) => {
+    const running = runningTasks();
+    const { since, until } = rangeFor('day');
+    res.json(
+      EMPLOYEES.map((e) => {
+        const currentId = running[e.name];
+        const current = currentId ? getTask(currentId) : db.prepare("SELECT * FROM tasks WHERE agent = ? AND status = 'In Progress' ORDER BY id DESC LIMIT 1").get(e.name);
+        const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM tasks WHERE agent = ? GROUP BY status').all(e.name).map((r) => [r.status, r.n]));
+        return {
+          ...e,
+          installedKit: (({ slug, version, installedOn } = {}) => (slug ? { slug, version, installedOn } : null))(kitFor(e.id) ?? undefined),
+          status: current ? 'active' : 'idle',
+          currentTask: current ? { task_id: current.task_id, title: current.title } : null,
+          todayCompleted: db.prepare("SELECT COUNT(*) n FROM tasks WHERE agent = ? AND status = 'Completed' AND completed_at >= ? AND completed_at < ?").get(e.name, since, until).n,
+          todayOutputs: db.prepare('SELECT COUNT(*) n FROM outputs WHERE agent = ? AND created_at >= ? AND created_at < ?').get(e.name, since, until).n,
+          queued: counts.Queued ?? 0,
+          blocked: counts.Blocked ?? 0,
+        };
+      }),
+    );
+  }));
+
+  app.get('/api/tasks', wrap((req, res) => {
+    const q = req.query;
+    let since;
+    let until;
+    if (q.date) {
+      const r = rangeFor('day', new Date(`${q.date}T12:00:00Z`));
+      since = r.since;
+      until = r.until;
+    }
+    res.json({ tasks: listTasks({ agent: q.agent, status: q.status, priority: q.priority, q: q.q, parent: q.parent, since, until, limit: q.limit }), counts: countByStatus() });
+  }));
+  app.post('/api/tasks', wrap((req, res) => {
+    const b = req.body || {};
+    res.status(201).json(createTask({ title: b.title, description: b.description, agent: b.agent, priority: b.priority, deadline: b.deadline, assignedBy: 'Boss' }));
+  }));
+  app.get('/api/tasks/:id', wrap((req, res) => {
+    const t = getTask(req.params.id);
+    if (!t) return res.status(404).json({ error: 'Not found' });
+    res.json({ task: t, events: getTaskEvents(t.task_id), outputs: listOutputs({ task_id: t.task_id }), children: listTasks({ parent: t.task_id }) });
+  }));
+  app.patch('/api/tasks/:id', wrap((req, res) => res.json(editTask(req.params.id, req.body || {}, 'Boss'))));
+  app.post('/api/tasks/:id/status', wrap((req, res) => {
+    const { status, reason } = req.body || {};
+    res.json(setStatus(req.params.id, status, { actor: 'Boss', blockedReason: reason, note: reason || 'Changed by the Boss' }));
+  }));
+  app.post('/api/tasks/:id/retry', wrap((req, res) => res.json(setStatus(req.params.id, 'Queued', { actor: 'Boss', note: 'Retry' }))));
+
+  app.get('/api/leads', wrap((req, res) => res.json(listLeads({ status: req.query.status, q: req.query.q, limit: Number(req.query.limit) || 500 }).filter((l) => !req.query.task || l.found_by_task === req.query.task))));
+
+  app.get('/api/outputs', wrap((req, res) => res.json(listOutputs({ kind: req.query.kind, status: req.query.status, agent: req.query.agent, task_id: req.query.task }))));
+  app.post('/api/outputs/:id/decide', wrap((req, res) => {
+    const { action, comment } = req.body || {};
+    res.json(decide(Number(req.params.id), action, comment));
+  }));
+
+  app.get('/api/bookings', wrap((req, res) => res.json(listBookings(req.query.site))));
+
+  app.get('/api/reports', wrap((req, res) => res.json(agencyReport(req.query.period === 'week' ? 'week' : 'day'))));
+  app.get('/api/reports/export.csv', wrap((req, res) => {
+    const rep = agencyReport(req.query.period === 'week' ? 'week' : 'day');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="opensign-report-${rep.period}-${rep.label.replace(/\s+/g, '_')}.csv"`);
+    res.send('﻿' + reportCsv(rep));
+  }));
+
+  app.get('/api/brief/preview', wrap((req, res) => res.type('html').send(buildBriefFromDb().html)));
+  app.post('/api/brief/send', wrap(async (req, res) => res.json(await sendDailyBrief({ actor: 'Boss' }))));
+
+  app.get('/api/chat/:thread', wrap((req, res) => {
+    const t = req.params.thread;
+    if (t !== 'mara' && !findEmployee(t)) return res.status(404).json({ error: 'Unknown thread' });
+    res.json(getChatHistory(t, 200));
+  }));
+  app.post('/api/chat/:thread', wrap(async (req, res) => {
+    const msg = String(req.body?.message || '').trim();
+    if (!msg) return res.status(400).json({ error: 'Message required' });
+    res.json(await chat(req.params.thread, msg.slice(0, 4000)));
+  }));
+
+  app.get('/api/settings', wrap((req, res) => res.json({
+    boss_name: getSetting('boss_name', ''),
+    boss_tone: getSetting('boss_tone', ''),
+    outreach_language: getSetting('outreach_language', 'English'),
+  })));
+  app.put('/api/settings', wrap((req, res) => {
+    for (const k of ['boss_name', 'boss_tone', 'outreach_language']) {
+      if (req.body?.[k] !== undefined) setSetting(k, String(req.body[k]).slice(0, 5000));
+    }
+    res.json({ ok: true });
+  }));
+
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+  // Never show a stack trace or file paths to a visitor.
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) console.error(err);
+    res.status(status).json({ error: status === 500 ? 'Something went wrong' : 'Bad request' });
+  });
+  return app;
+}
