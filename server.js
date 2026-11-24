@@ -1,0 +1,31 @@
+// Starts OpenSign Studio: the Boss Command Center, the worker and the daily brief schedule.
+// Usage: npm start
+import './src/lib/env.js';
+import { restoreFiles } from './src/employees/common.js';
+import { createApp } from './src/server/app.js';
+import { startWorker } from './src/workflow/worker.js';
+import { maybeSendScheduledBrief } from './src/reports/brief-service.js';
+import { retryUnsynced } from './src/ledger/sync.js';
+import { aiProblem, MODEL, refreshAiStatus } from './src/ai/index.js';
+
+const port = Number(process.env.PORT) || 3000;
+const restored = restoreFiles();
+if (restored) console.log(`Restored ${restored} stored file(s)`);
+const app = createApp();
+
+// Only this PC can connect directly; the public reaches it through the tunnel.
+app.listen(port, process.env.HOST || '127.0.0.1', async () => {
+  console.log(`OpenSign Studio running at http://localhost:${port}`);
+  const ok = await refreshAiStatus();
+  console.log(`  AI: ${ok ? `on (${MODEL})` : `off (${aiProblem()})`}`);
+  // Notice when Ollama is started or stopped.
+  setInterval(() => refreshAiStatus().catch(() => {}), 30000);
+  const waiting = retryUnsynced();
+  if (waiting) console.log(`  Ledger: sending ${waiting} task(s) to the Google Sheet`);
+  startWorker();
+  // Once a minute: daily brief when it's due, and re-send any ledger rows that failed to sync.
+  setInterval(() => {
+    maybeSendScheduledBrief().catch((err) => console.error('[brief]', err));
+    retryUnsynced();
+  }, 60000);
+});

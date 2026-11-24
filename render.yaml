@@ -1,0 +1,30 @@
+# Render settings (free plan). Secrets are typed into Render's dashboard, never stored here.
+services:
+  - type: web
+    name: opensign-studio
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - { key: NODE_VERSION, value: "24" }
+      - { key: HOST, value: 0.0.0.0 }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: USE_TURSO, value: "1" }
+      - { key: AI_PROVIDER, value: groq }
+      - { key: AGENCY_TIMEZONE, value: Europe/Riga }
+      - { key: BRIEF_TIME, value: "08:00" }
+      - { key: DATABASE_PATH, value: ./data/agency.db }
+      - { key: BOSS_USERNAME, value: boss }
+      - { key: BOSS_PASSWORD, sync: false }
+      - { key: SESSION_SECRET, generateValue: true }
+      - { key: TURSO_DATABASE_URL, sync: false }
+      - { key: TURSO_AUTH_TOKEN, sync: false }
+      - { key: GROQ_API_KEY, sync: false }
+      - { key: LEDGER_SHEET_ID, sync: false }
+      - { key: GOOGLE_SERVICE_ACCOUNT_BASE64, sync: false }
+      - { key: MAIL_WEBHOOK_URL, sync: false }
+      - { key: MAIL_WEBHOOK_SECRET, sync: false }
