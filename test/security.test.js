@@ -25,7 +25,7 @@ const send = (path, body, headers = {}) =>
   fetch(base + path, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
 test('private pages and data need the Boss login', async () => {
-  for (const p of ['/api/tasks', '/api/leads', '/api/settings', '/api/reports/export.csv', '/api/chat/mara']) assert.equal((await fetch(base + p)).status, 401, p);
+  for (const p of ['/api/tasks', '/api/leads', '/api/bookings', '/api/settings', '/api/reports/export.csv', '/api/chat/mara']) assert.equal((await fetch(base + p)).status, 401, p);
   for (const p of ['/app', '/files/audits/x.html']) assert.equal((await fetch(base + p, { redirect: 'manual' })).status, 302, p);
   for (const p of ['/.env', '/service-account.json', '/data/agency.db', '/assets/../.env', '/sites/..%2f..%2f.env']) assert.notEqual((await fetch(base + p, { redirect: 'manual' })).status, 200, p);
   assert.equal((await fetch(base + '/api/tasks', { headers: { cookie: 'os_session=forged.forged' } })).status, 401);

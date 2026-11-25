@@ -76,7 +76,7 @@
       <div>${dot(s.ai.available)}AI ${s.ai.available ? 'on' : 'off'}</div>
       <div>${dot(s.ledger.configured)}Google Sheet ${s.ledger.configured ? 'linked' : 'not linked'}</div>
       <div>${dot(s.email.configured)}Daily email ${s.email.configured ? `at ${esc(s.briefTime)}` : 'not set up'}</div>
-      <div style="margin-top:8px"><a href="#" id="logout" style="color:#8a93ab">Sign out</a></div>`;
+      <div style="margin-top:8px"><a href="#" id="logout" style="color:#86a59d">Sign out</a></div>`;
     document.getElementById('logout').onclick = async (e) => {
       e.preventDefault();
       await api('/api/logout', { method: 'POST' });
@@ -330,8 +330,8 @@
       const days = r.series.map((s) => s.day.slice(5));
       const base = { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } };
       charts.push(new Chart(document.getElementById('c1'), { type: 'bar', data: { labels: days, datasets: [
-        { label: 'Created', data: r.series.map((s) => s.created), backgroundColor: '#c7d4f5' },
-        { label: 'Completed', data: r.series.map((s) => s.completed), backgroundColor: '#2456d6' }] }, options: base }));
+        { label: 'Created', data: r.series.map((s) => s.created), backgroundColor: '#a9dfe9' },
+        { label: 'Completed', data: r.series.map((s) => s.completed), backgroundColor: '#0b6e99' }] }, options: base }));
       charts.push(new Chart(document.getElementById('c2'), { type: 'line', data: { labels: days, datasets: [
         { label: 'Leads', data: r.series.map((s) => s.leads), borderColor: '#0e7490', backgroundColor: '#0e749022', fill: true, tension: 0.25 }] }, options: { ...base, plugins: { legend: { display: false } } } }));
       charts.push(new Chart(document.getElementById('c3'), { type: 'bar', data: { labels: r.employees.map((e) => e.name), datasets: [
@@ -419,6 +419,25 @@
       </tbody></table></div>`;
   }
 
+  // ---------- Bookings ----------
+  async function viewBookings(params) {
+    const site = params.get('site') || '';
+    const render = async () => {
+      const all = await api('/api/bookings');
+      const sites = [...new Set(all.map((b) => b.client_slug))].sort();
+      const rows = site ? all.filter((b) => b.client_slug === site) : all;
+      $view.innerHTML = `
+        <div class="page-head"><div><h1>Bookings</h1><p>${rows.length} booking request(s) from client sites, newest first. Updates every 15 seconds.</p></div>
+          <select id="b-site"><option value="">All client sites</option>${sites.map((s) => `<option ${s === site ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+        <div class="panel" style="padding:0;overflow:auto"><table class="list"><thead><tr><th>Received</th><th>Client site</th><th>Name</th><th>Contact</th><th>When</th><th>People</th><th>Message</th><th>Came from</th></tr></thead><tbody>
+        ${rows.map((b) => `<tr><td class="small">${fmt(b.created_at)}</td><td>${link(`/sites/${b.client_slug}/`, b.client_slug)}</td><td><b>${esc(b.name || '-')}</b></td><td>${esc(b.contact || '-')}</td><td>${esc(b.when_text || '-')}</td><td>${esc(b.party_size || '-')}</td><td class="small">${esc(b.message || '-')}</td><td>${b.source === 'chatbot' ? 'Chatbot' : 'Form'}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No bookings yet. They appear here when a visitor books on a client site.</td></tr>'}
+        </tbody></table></div>`;
+      document.getElementById('b-site').onchange = (e) => (location.hash = e.target.value ? `#bookings?site=${encodeURIComponent(e.target.value)}` : '#bookings');
+    };
+    await render();
+    live(render, 15000);
+  }
+
   // ---------- Approvals ----------
   const KIND = { outreach: 'Outreach message', post: 'Social post', reply: 'Reply to client', brand_kit: 'Brand kit', site: 'Demo site', chatbot: 'Chatbot', brief: 'Requirements brief', audit: 'Site audit' };
   async function viewApprovals(params) {
@@ -466,7 +485,7 @@
       <div class="page-head"><div><h1>Settings</h1><p>How Elina and Janis write for you, and the state of the integrations.</p></div></div>
       <div class="grid g2">
         <form class="panel" id="f">
-          <label for="bn">Sign messages as</label><input type="text" id="bn" style="width:100%" placeholder="Your name, OpenSign Studio">
+          <label for="bn">Sign messages as</label><input type="text" id="bn" style="width:100%" placeholder="Your name, OpenSign AI">
           <label for="lang">Language for outreach, posts and sites</label><select id="lang" style="width:100%">${['English', 'Latvian', 'Russian', 'Latvian and English', 'Latvian, Russian and English'].map((l) => `<option>${l}</option>`).join('')}</select>
           <label for="tone">Your tone: paste 2 or 3 messages you have written</label><textarea id="tone" style="min-height:180px"></textarea>
           <button class="btn primary" style="margin-top:14px" type="submit">Save</button>
@@ -495,7 +514,7 @@
   }
 
   // ---------- router ----------
-  const VIEWS = { overview: viewOverview, board: viewBoard, assign: viewAssign, reports: viewReports, chat: viewChat, leads: viewLeads, approvals: viewApprovals, settings: viewSettings };
+  const VIEWS = { overview: viewOverview, board: viewBoard, assign: viewAssign, reports: viewReports, chat: viewChat, leads: viewLeads, bookings: viewBookings, approvals: viewApprovals, settings: viewSettings };
   async function route() {
     clearInterval(refreshTimer);
     destroyCharts();

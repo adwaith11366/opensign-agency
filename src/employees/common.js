@@ -9,7 +9,7 @@ export const DATA_DIR = process.env.DATA_DIR || './data';
 export const FILES_DIR = join(DATA_DIR, 'files');
 export const SITES_DIR = join(DATA_DIR, 'sites');
 
-export const AGENCY_CONTEXT = `OpenSign Studio is a small agency in Riga, Latvia. It finds local businesses
+export const AGENCY_CONTEXT = `OpenSign AI is a small agency in Riga, Latvia. It finds local businesses
 (restaurants, cafes, bakeries, salons, small shops) that have no website or online booking, and offers them a
 landing page with a booking form, an AI chatbot that answers customer questions and takes reservations, and a
 monthly website check. The founder (the Boss) approves every client-facing message, design and demo.`;
@@ -73,7 +73,7 @@ export function outreachLanguage() {
 }
 
 export function bossName() {
-  return getSetting('boss_name', 'The OpenSign Studio team');
+  return getSetting('boss_name', 'The OpenSign AI team');
 }
 
 /**

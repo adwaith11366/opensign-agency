@@ -320,4 +320,4 @@ This heading exists so that if one is ever granted, it is written here with its 
 
 Format: one line per correction, newest at the top, `YYYY-MM-DD: what was wrong, what to do instead.` Write your own here. Every routine reads this section at the top of every run.
 
-2026-11-24: At OpenSign Studio this copy of the kit handles replies: sort them, draft the answer, and write the requirements brief. Record only what the owner stated; list the rest as missing. Every draft waits for the Boss.
+2026-11-24: At OpenSign AI this copy of the kit handles replies: sort them, draft the answer, and write the requirements brief. Record only what the owner stated; list the rest as missing. Every draft waits for the Boss.

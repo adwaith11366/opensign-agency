@@ -1,4 +1,4 @@
-// Google Apps Script for OpenSign Studio: sends the daily brief and keeps the hosted app awake.
+// Google Apps Script for OpenSign AI: sends the daily brief and keeps the hosted app awake.
 // It can only email the Google account that owns this script.
 const SECRET = 'PASTE_MAIL_WEBHOOK_SECRET_HERE';
 const APP_URL = 'PASTE_APP_URL_HERE';
@@ -9,7 +9,7 @@ function doPost(e) {
     const m = JSON.parse(e.postData.contents);
     if (SECRET.length < 20 || m.secret !== SECRET) throw new Error('wrong secret');
     const to = Session.getEffectiveUser().getEmail();
-    MailApp.sendEmail({ to: to, subject: String(m.subject).slice(0, 200), body: String(m.text || ''), htmlBody: String(m.html || ''), name: 'Mara at OpenSign Studio' });
+    MailApp.sendEmail({ to: to, subject: String(m.subject).slice(0, 200), body: String(m.text || ''), htmlBody: String(m.html || ''), name: 'Mara at OpenSign AI' });
     out = { ok: true, to: to };
   } catch (err) {
     out = { ok: false, error: String(err.message || err) };

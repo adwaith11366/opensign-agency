@@ -29,7 +29,7 @@ export async function runRita(task) {
   const brief = latestClientOutput(slug, 'brief');
 
   const kb = await generateJson({
-    system: `You are Rita, chatbot engineer at OpenSign Studio.\n${AGENCY_CONTEXT}\nBuild the knowledge file for a client's website chatbot. Use only facts that appear in the page or the brief. Facts marked as placeholders ([... confirm with owner]) must NOT become facts; list them in open_questions instead.`,
+    system: `You are Rita, chatbot engineer at OpenSign AI.\n${AGENCY_CONTEXT}\nBuild the knowledge file for a client's website chatbot. Use only facts that appear in the page or the brief. Facts marked as placeholders ([... confirm with owner]) must NOT become facts; list them in open_questions instead.`,
     prompt: `Website text:\n${pageText(html).slice(0, 30000)}\n\nRequirements brief:\n${brief?.body || '(none)'}`,
     schema: obj({
       business_name: str(),

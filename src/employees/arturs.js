@@ -61,7 +61,7 @@ footer{background:#f4f4f4;text-align:center;padding:28px;font-size:14px}
 <section id="book"><h2>${esc(l.book)}</h2><form id="os-booking-form">
 ${field('name', l.name, 'text', true)}${field('contact', l.contact, 'text', true)}${field('when', l.when, 'text', true)}${field('party_size', l.party_size)}
 <label>${esc(l.message)}<textarea name="message" rows="3"></textarea></label><button class="btn">${esc(l.send)}</button><p id="os-note" role="status"></p></form></section>
-<footer>${esc(page.business_name)} &middot; demo by OpenSign Studio</footer>
+<footer>${esc(page.business_name)} &middot; demo by OpenSign AI</footer>
 <script>
 document.getElementById('os-booking-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -88,9 +88,9 @@ export async function runArturs(task) {
     throw new BlockedError('No requirements brief for this client yet. Add details (business name, type, address, what they want) or run Janis first.');
   }
   const page = await generateJson({
-    system: `You are Arturs, web builder at OpenSign Studio.\n${AGENCY_CONTEXT}
+    system: `You are Arturs, web builder at OpenSign AI.\n${AGENCY_CONTEXT}
 Write the content of a landing page. Use only facts given. Where a fact is missing (prices, items, hours, phone), write a placeholder in this exact style: [Opening hours - confirm with owner]. Never invent reviews, awards, prices or history. No empty praise or travel-guide phrases.
-The page belongs to the client: never mention OpenSign Studio, landing pages, chatbots or website checks. Items are only products or services the client sells to customers (for a cafe: coffee, cakes, breakfast); never opening hours, contact details or booking. Language of every text: ${outreachLanguage()}.`,
+The page belongs to the client: never mention OpenSign AI, landing pages, chatbots or website checks. Items are only products or services the client sells to customers (for a cafe: coffee, cakes, breakfast); never opening hours, contact details or booking. Language of every text: ${outreachLanguage()}.`,
     prompt: `Client information:\n${ctx.text.slice(0, 6000)}\n\nRequirements brief:\n${brief?.body || '(none)'}\n\nWrite 3 to 6 items.`,
     schema: obj({
       business_name: str(),

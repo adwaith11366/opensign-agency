@@ -23,7 +23,7 @@ export async function runLiva(task) {
   }
 
   const kit = await generateJson({
-    system: `You are Liva, brand designer at OpenSign Studio.\n${AGENCY_CONTEXT}\nDesign simple, readable brands that suit a small local business. Colours must have enough contrast for text. Fonts must be on Google Fonts. Each logo is a self-contained SVG (viewBox 0 0 240 120, no scripts, no external images, text in a web-safe or the chosen font).`,
+    system: `You are Liva, brand designer at OpenSign AI.\n${AGENCY_CONTEXT}\nDesign simple, readable brands that suit a small local business. Colours must have enough contrast for text. Fonts must be on Google Fonts. Each logo is a self-contained SVG (viewBox 0 0 240 120, no scripts, no external images, text in a web-safe or the chosen font).`,
     prompt: `Make a brand kit from this information:\n${ctx.text}`,
     schema: obj({
       business_name: str(),
@@ -46,7 +46,7 @@ export async function runLiva(task) {
   writeFile(dir, 'kit.json', JSON.stringify(kit, null, 2));
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Brand kit: ${esc(kit.business_name)}</title>
 <style>body{font-family:system-ui,sans-serif;margin:32px;color:#1f2328}h1{margin:0 0 4px}.sw{display:inline-block;width:150px;margin:0 12px 12px 0;vertical-align:top}.sw div{height:70px;border-radius:8px;border:1px solid #ddd}.logo{display:inline-block;border:1px solid #ddd;border-radius:8px;padding:12px;margin:0 12px 12px 0;width:280px;vertical-align:top}.logo img{width:240px;height:120px}small{color:#59636e}</style></head><body>
-<h1>${esc(kit.business_name)}</h1><small>Brand kit by Liva, OpenSign Studio (task ${esc(task.task_id)})</small>
+<h1>${esc(kit.business_name)}</h1><small>Brand kit by Liva, OpenSign AI (task ${esc(task.task_id)})</small>
 <h2>Colours</h2>${kit.palette.map((p) => `<div class="sw"><div style="background:${esc(p.hex)}"></div><b>${esc(p.name)}</b> ${esc(p.hex)}<br><small>${esc(p.use)}</small></div>`).join('')}
 <h2>Fonts</h2><p>Headings: <b>${esc(kit.heading_font)}</b> &middot; Body: <b>${esc(kit.body_font)}</b></p>
 <h2>Logo concepts</h2>${logos.map((l) => `<div class="logo"><img src="${l.file}" alt="${esc(l.name)}"><br><b>${esc(l.name)}</b><br><small>${esc(l.idea)}</small></div>`).join('')}

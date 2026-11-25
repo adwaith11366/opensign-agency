@@ -4,7 +4,7 @@ This takes about 15 minutes. You do every step yourself in your own Google accou
 
 ## 1. Create the ledger sheet
 
-1. Go to sheets.google.com and create a blank spreadsheet. Name it `OpenSign Studio Ledger`.
+1. Go to sheets.google.com and create a blank spreadsheet. Name it `OpenSign AI Ledger`.
 2. Copy the ID from its URL, the part between `/d/` and `/edit`:
    `https://docs.google.com/spreadsheets/d/THIS_PART/edit`
 3. In the project folder, copy `.env.example` to `.env` and paste the ID after `LEDGER_SHEET_ID=`.

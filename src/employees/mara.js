@@ -29,7 +29,7 @@ export async function runMara(task) {
   let plan;
   if (aiAvailable()) {
     plan = await generateJson({
-      system: `You are Mara, project manager at OpenSign Studio.\n${AGENCY_CONTEXT}\nThe team:\n${EMPLOYEES.filter((e) => e.id !== 'mara')
+      system: `You are Mara, project manager at OpenSign AI.\n${AGENCY_CONTEXT}\nThe team:\n${EMPLOYEES.filter((e) => e.id !== 'mara')
         .map((e) => `- ${e.name}, ${e.title}`)
         .join('\n')}\nSplit the Boss's request into 1-5 concrete tasks, each for one employee, in the order they should happen. Keep the Boss's details (numbers, places, names) in the task text.`,
       prompt: text,

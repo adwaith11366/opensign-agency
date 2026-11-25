@@ -550,4 +550,4 @@ This heading exists so that if one is ever granted, it is written here with its 
 
 Format: one line per correction, newest at the top, `YYYY-MM-DD: what was wrong, what to do instead.` Write your own here. Every routine reads this section at the top of every run.
 
-2026-11-24: At OpenSign Studio this role finds leads only: Riga businesses with no website listed on OpenStreetMap and at least one public contact. Keep the source of every contact. Never claim a business has no website; say none is listed.
+2026-11-24: At OpenSign AI this role finds leads only: Riga businesses with no website listed on OpenStreetMap and at least one public contact. Keep the source of every contact. Never claim a business has no website; say none is listed.

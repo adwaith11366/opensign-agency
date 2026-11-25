@@ -1,4 +1,4 @@
-# OpenSign Studio
+# OpenSign AI
 
 An autonomous AI agency in Riga, Latvia. Eight AI employees find local businesses with no website or online booking, write to them, build their landing page, booking form and chatbot, and check their sites every month. The Boss approves every client-facing message, design and demo in the Boss Command Center.
 

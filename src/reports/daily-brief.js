@@ -78,7 +78,7 @@ export function buildDailyBrief(tasks, opts = {}) {
   };
 
   const subject =
-    `OpenSign Studio brief, ${today}: ${stats.completedToday} done, ` +
+    `OpenSign AI brief, ${today}: ${stats.completedToday} done, ` +
     `${stats.inProgress} in progress, ${stats.blocked} blocked`;
 
   return {
@@ -97,7 +97,7 @@ const C = {
   line: '#d8dee4',
   head: '#f3f4f6',
   good: '#1a7f37',
-  info: '#0969da',
+  info: '#0b6e99',
   bad: '#cf222e',
   warn: '#9a6700',
 };
@@ -147,7 +147,7 @@ function renderHtml({ today, stats, completedToday, inProgress, blocked, overdue
 
   return `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#ffffff;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:${C.ink};">
 <div style="max-width:760px;margin:0 auto;">
-<div style="font-size:12px;color:${C.quiet};">OpenSign Studio &middot; from Mara, Project Manager</div>
+<div style="font-size:12px;color:${C.quiet};">OpenSign AI &middot; from Mara, Project Manager</div>
 <h1 style="font-size:20px;margin:4px 0 16px;">Daily brief for ${esc(prettyDay(today))}</h1>
 <table cellspacing="6" cellpadding="0" style="width:100%;border-collapse:separate;"><tr>
 ${tile('Completed today', stats.completedToday, C.good)}
@@ -186,7 +186,7 @@ ${dash}
 
 function renderText({ today, stats, completedToday, inProgress, blocked, overdue, perEmployee }) {
   const lines = [];
-  lines.push(`OpenSign Studio daily brief, ${today}`);
+  lines.push(`OpenSign AI daily brief, ${today}`);
   lines.push(
     `Completed today ${stats.completedToday} | In progress ${stats.inProgress} | Blocked ${stats.blocked} | Queued ${stats.queued} | Overdue ${stats.overdue}`,
   );

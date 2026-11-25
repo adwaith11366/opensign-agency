@@ -94,7 +94,7 @@ export async function runOskars(task) {
   if (aiAvailable()) {
     try {
       summary = await generateJson({
-        system: 'You are Oskars, site care auditor at OpenSign Studio. Explain audit results to a busy small-business owner in plain words. Only use the findings given.',
+        system: 'You are Oskars, site care auditor at OpenSign AI. Explain audit results to a busy small-business owner in plain words. Only use the findings given.',
         prompt: JSON.stringify(results),
         schema: obj({ summary: str(), fixes: arr(obj({ priority: { type: 'string', enum: ['High', 'Medium', 'Low'] }, fix: str() })) }),
         effort: 'low',
@@ -108,7 +108,7 @@ export async function runOskars(task) {
   const totalIssues = results.reduce((n, r) => n + r.issues.length, 0);
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Site audit ${esc(task.task_id)}</title>
 <style>body{font-family:system-ui,sans-serif;margin:32px;max-width:860px;color:#1f2328}li{margin:3px 0}.bad{color:#cf222e}.good{color:#1a7f37}section{border:1px solid #d8dee4;border-radius:8px;padding:12px 16px;margin:12px 0}</style></head><body>
-<h1>Site audit</h1><p>By Oskars, OpenSign Studio, task ${esc(task.task_id)}. ${results.length} site(s), ${totalIssues} issue(s).</p>
+<h1>Site audit</h1><p>By Oskars, OpenSign AI, task ${esc(task.task_id)}. ${results.length} site(s), ${totalIssues} issue(s).</p>
 ${summary ? `<h2>Summary</h2><p>${esc(summary.summary)}</p><h2>Fix list</h2><ol>${summary.fixes.map((f) => `<li><b>${esc(f.priority)}</b>: ${esc(f.fix)}</li>`).join('')}</ol>` : ''}
 ${results.map((r) => `<section><h2>${esc(r.url)}</h2><p>HTTP ${r.status || 'no response'}${r.ms != null ? `, ${r.ms} ms` : ''}</p>
 <h3>Needs work (${r.issues.length})</h3><ul>${r.issues.map((i) => `<li class="bad">${esc(i)}</li>`).join('') || '<li>Nothing found</li>'}</ul>

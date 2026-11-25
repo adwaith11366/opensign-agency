@@ -2,7 +2,7 @@
   "name": "opensign-agency",
   "version": "0.1.0",
   "private": true,
-  "description": "OpenSign Studio: an autonomous AI agency of 8 AI employees, with a Google Sheet ledger and a daily email brief.",
+  "description": "OpenSign AI: an autonomous AI agency of 8 AI employees, with a Google Sheet ledger and a daily email brief.",
   "type": "module",
   "engines": {
     "node": ">=20"

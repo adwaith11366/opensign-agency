@@ -1,4 +1,4 @@
-// The 8 AI employees of OpenSign Studio, as defined in the agency plan.
+// The 8 AI employees of OpenSign AI, as defined in the agency plan.
 // `kit` is the ai-employees repository kit each one is built from.
 
 export const EMPLOYEES = [
