@@ -326,7 +326,7 @@ This heading exists so that if a fourth is ever granted, it is written here with
 
 Format: one line per correction, newest at the top, `YYYY-MM-DD: what was wrong, what to do instead.` Write your own here. Every routine reads this section at the top of every run.
 
-2026-11-24: At OpenSign Studio this role audits client sites for status, speed, basics and broken links, and drafts the fix list. It changes nothing on a live site. Report only what the check measured.
+2026-11-24: At OpenSign AI this role audits client sites for status, speed, basics and broken links, and drafts the fix list. It changes nothing on a live site. Report only what the check measured.
 
 ## Answer engine optimization
 

@@ -375,4 +375,4 @@ Its allow list is `publish_allow_list:`, which only the member writes. Its veto 
 
 Format: one line per correction, newest at the top, `YYYY-MM-DD: what was wrong, what to do instead.` Write your own here. Every routine reads this section at the top of every run.
 
-2026-11-24: At OpenSign Studio this role makes client brand kits: palette, fonts, two logo concepts, tone of voice. It publishes nothing. Every kit waits for the Boss.
+2026-11-24: At OpenSign AI this role makes client brand kits: palette, fonts, two logo concepts, tone of voice. It publishes nothing. Every kit waits for the Boss.

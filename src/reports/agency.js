@@ -131,7 +131,7 @@ export function agencyReport(period = 'day', now = new Date()) {
 export function reportCsv(report) {
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [];
-  lines.push(`OpenSign Studio report,${q(report.label)}`);
+  lines.push(`OpenSign AI report,${q(report.label)}`);
   lines.push('');
   lines.push(['Employee', 'Title', 'Completed', 'Pending', 'In progress', 'Blocked', 'Avg completion (min)', 'KPIs'].map(q).join(','));
   for (const e of report.employees) {

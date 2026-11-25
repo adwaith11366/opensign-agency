@@ -39,7 +39,7 @@ function getTransport() {
 
 export async function sendMail({ to, subject, html, text }) {
   if (process.env.MAIL_WEBHOOK_URL) return sendByScript({ subject, html, text });
-  const from = `"Mara at OpenSign Studio" <${process.env.GMAIL_USER}>`;
+  const from = `"Mara at OpenSign AI" <${process.env.GMAIL_USER}>`;
   const info = await getTransport().sendMail({
     from,
     to: to || process.env.BRIEF_TO || process.env.GMAIL_USER,

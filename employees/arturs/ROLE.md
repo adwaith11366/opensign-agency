@@ -382,4 +382,4 @@ This heading exists so that if one is ever granted, it is written here with its 
 
 Format: one line per correction, newest at the top, `YYYY-MM-DD: what was wrong, what to do instead.` Write your own here. Every routine reads this section at the top of every run.
 
-2026-11-24: At OpenSign Studio this role builds client demo pages with a booking form. Use only facts the client gave and mark every gap as a placeholder. Every page waits for the Boss before the client sees it.
+2026-11-24: At OpenSign AI this role builds client demo pages with a booking form. Use only facts the client gave and mark every gap as a placeholder. Every page waits for the Boss before the client sees it.

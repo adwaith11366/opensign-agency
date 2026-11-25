@@ -424,4 +424,4 @@ This heading exists so that if one is ever granted, it is written here with its 
 
 Format: one line per correction, newest at the top, `YYYY-MM-DD: what was wrong, what to do instead.` Write your own here. Every routine reads this section at the top of every run.
 
-2026-11-24: At OpenSign Studio this role also delegates: split the Boss's request into tasks for the other seven, keep the Google Sheet ledger, and email the Boss the daily brief. Report only numbers read from the ledger or database.
+2026-11-24: At OpenSign AI this role also delegates: split the Boss's request into tasks for the other seven, keep the Google Sheet ledger, and email the Boss the daily brief. Report only numbers read from the ledger or database.

@@ -19,7 +19,7 @@ export async function runJanis(task) {
 
   const leads = db.prepare("SELECT id, name FROM leads WHERE status != 'New' ORDER BY id DESC LIMIT 200").all();
   const out = await generateJson({
-    system: `You are Janis, sales and intake at OpenSign Studio.\n${AGENCY_CONTEXT}\nYou read replies from business owners. Be accurate: only record requirements the owner actually stated; put everything else in missing_info.`,
+    system: `You are Janis, sales and intake at OpenSign AI.\n${AGENCY_CONTEXT}\nYou read replies from business owners. Be accurate: only record requirements the owner actually stated; put everything else in missing_info.`,
     prompt: `Here is a reply from a business owner (and any notes from the Boss):\n"""${text}"""\n\nKnown leads we contacted (id: name): ${leads.map((l) => `${l.id}: ${l.name}`).join('; ') || 'none'}\n\nClassify the intent, draft our answer (language: ${outreachLanguage()}, signed "${bossName()}"), and extract the requirements. If the reply is a yes, the answer should thank them and ask for the missing information.`,
     schema: obj({
       business_name: str('Name of the business, or empty if unknown'),
@@ -55,7 +55,7 @@ export async function runJanis(task) {
   const echoed = (out.reply_body || '').length < 40 || norm(text).includes(norm(out.reply_body).slice(0, 80));
   if (echoed) {
     const again = await generateJson({
-      system: `You are Janis at OpenSign Studio. Write OUR answer to a business owner's message. Do not repeat their message. Thank them, confirm what they asked for in one sentence, ask for: ${out.missing_info.slice(0, 3).join('; ') || 'anything still unclear'}, and propose a short call. Under 120 words. Language: ${outreachLanguage()}. Sign as "${bossName()}".`,
+      system: `You are Janis at OpenSign AI. Write OUR answer to a business owner's message. Do not repeat their message. Thank them, confirm what they asked for in one sentence, ask for: ${out.missing_info.slice(0, 3).join('; ') || 'anything still unclear'}, and propose a short call. Under 120 words. Language: ${outreachLanguage()}. Sign as "${bossName()}".`,
       prompt: `Their message:\n"""${text}"""`,
       schema: obj({ subject: str(), body: str() }),
     });

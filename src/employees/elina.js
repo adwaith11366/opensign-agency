@@ -16,7 +16,7 @@ async function writePosts(task) {
   const platform = /linkedin/i.test(text) ? 'LinkedIn' : /instagram/i.test(text) ? 'Instagram' : /facebook/i.test(text) ? 'Facebook' : null;
   const tone = bossTone();
   const out = await generateJson({
-    system: `You are Elina, content writer at OpenSign Studio.\n${AGENCY_CONTEXT}\nWrite in plain, friendly language. No hashtag walls (at most 3 hashtags). No emoji unless asked. Never invent client names, results or numbers.${tone ? `\nMatch the founder's tone, shown in this sample:\n${tone}` : ''}`,
+    system: `You are Elina, content writer at OpenSign AI.\n${AGENCY_CONTEXT}\nWrite in plain, friendly language. No hashtag walls (at most 3 hashtags). No emoji unless asked. Never invent client names, results or numbers.${tone ? `\nMatch the founder's tone, shown in this sample:\n${tone}` : ''}`,
     prompt: `Task: ${text}\nWrite exactly ${count} post(s)${platform ? ` for ${platform}` : ''}. Language: ${outreachLanguage()}.`,
     schema: obj({
       posts: arr(obj({ platform: { type: 'string', enum: ['LinkedIn', 'Instagram', 'Facebook'] }, title: str('Short internal title'), body: str() })),
@@ -57,7 +57,7 @@ async function writeOutreach(task) {
     .join('\n');
 
   const out = await generateJson({
-    system: `You are Elina, outreach writer at OpenSign Studio.\n${AGENCY_CONTEXT}\nRules for every message:
+    system: `You are Elina, outreach writer at OpenSign AI.\n${AGENCY_CONTEXT}\nRules for every message:
 - Short (under 120 words), personal, specific to the business; no hard sell.
 - Say plainly where we found them (their listing on OpenStreetMap / public maps).
 - Say we couldn't find a website listed for them. Never state that they have no website: they may have one we didn't find.

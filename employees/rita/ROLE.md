@@ -394,4 +394,4 @@ This heading exists so that if one is ever granted, it is written here with its 
 
 Format: one line per correction, newest at the top, `YYYY-MM-DD: what was wrong, what to do instead.` Write your own here. Every routine reads this section at the top of every run.
 
-2026-11-24: At OpenSign Studio this role sets up the chatbot on an approved client page. It answers only from the client's own facts, never from placeholders, and gives the contact when it does not know.
+2026-11-24: At OpenSign AI this role sets up the chatbot on an approved client page. It answers only from the client's own facts, never from placeholders, and gives the contact when it does not know.

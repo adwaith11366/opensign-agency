@@ -1,4 +1,4 @@
-/* OpenSign Studio chatbot widget for client sites.
+/* OpenSign AI chatbot widget for client sites.
    <script src="/widget/chatbot.js" data-site="client-slug" defer></script> */
 (() => {
   const script = document.currentScript;

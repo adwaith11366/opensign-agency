@@ -1,4 +1,4 @@
-// Starts OpenSign Studio: the Boss Command Center, the worker and the daily brief schedule.
+// Starts OpenSign AI: the Boss Command Center, the worker and the daily brief schedule.
 // Usage: npm start
 import './src/lib/env.js';
 import { restoreFiles } from './src/employees/common.js';
@@ -15,7 +15,7 @@ const app = createApp();
 
 // Only this PC can connect directly; the public reaches it through the tunnel.
 app.listen(port, process.env.HOST || '127.0.0.1', async () => {
-  console.log(`OpenSign Studio running at http://localhost:${port}`);
+  console.log(`OpenSign AI running at http://localhost:${port}`);
   const ok = await refreshAiStatus();
   console.log(`  AI: ${ok ? `on (${MODEL})` : `off (${aiProblem()})`}`);
   // Notice when Ollama is started or stopped.

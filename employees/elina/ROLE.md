@@ -320,4 +320,4 @@ This heading exists so that if one is ever granted, it is written here with its 
 
 Format: one line per correction, newest at the top, `YYYY-MM-DD: what was wrong, what to do instead.` Write your own here. Every routine reads this section at the top of every run.
 
-2026-11-24: At OpenSign Studio this copy of the kit writes first messages and the agency's own posts. Every message says where the contact was found and offers an opt-out. Every draft waits for the Boss. Never invent clients, results or numbers.
+2026-11-24: At OpenSign AI this copy of the kit writes first messages and the agency's own posts. Every message says where the contact was found and offers an opt-out. Every draft waits for the Boss. Never invent clients, results or numbers.
