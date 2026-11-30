@@ -7,6 +7,7 @@ import { arr, generateJson, obj, str } from '../ai/index.js';
 import { addOutput } from '../db/records.js';
 import { answerVisitor } from '../chat/visitor.js';
 import { BlockedError } from '../workflow/errors.js';
+import { isChatbotBatch, addChatbots } from './crew.js';
 import { AGENCY_CONTEXT, SITES_DIR, clientSlugFromText, latestClientOutput, requireAi, taskContext, writeFile } from './common.js';
 
 const pageText = (html) =>
@@ -18,6 +19,7 @@ const pageText = (html) =>
     .trim();
 
 export async function runRita(task) {
+  if (isChatbotBatch(task)) return addChatbots(task);
   requireAi('Rita');
   const ctx = taskContext(task);
   const slug = ctx.clientSlug || clientSlugFromText(ctx.text) || latestClientOutput(null, 'site')?.client_slug;

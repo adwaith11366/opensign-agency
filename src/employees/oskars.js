@@ -6,6 +6,7 @@ import { aiAvailable, arr, generateJson, obj, str } from '../ai/index.js';
 import { db } from '../db/index.js';
 import { addOutput } from '../db/records.js';
 import { BlockedError } from '../workflow/errors.js';
+import { isCheckBatch, checkDemos } from './crew.js';
 import { FILES_DIR, writeFile } from './common.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -83,6 +84,7 @@ export async function auditUrl(url) {
 }
 
 export async function runOskars(task) {
+  if (isCheckBatch(task)) return checkDemos(task);
   const targets = targetsFor(task);
   if (!targets.length) {
     throw new BlockedError('No site to audit. Put a URL in the task description, or approve a client site first.');

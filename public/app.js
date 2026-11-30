@@ -435,7 +435,7 @@
     const quick = async (title, description) => {
       const t = await api('/api/tasks', { method: 'POST', body: { agent: 'Andris', title, description, priority: 'High' } });
       toast(`${t.task_id}: Andris is on it. The list updates when he finishes.`);
-      if (t.title.startsWith('Find ')) { location.hash = `#package?task=${t.task_id}`; return; }
+      if (t.title.startsWith('Find ')) { toast(`${t.task_id}: Andris is searching. The project appears under Projects in a few seconds.`); location.hash = '#projects'; return; }
       const timer = setInterval(async () => {
         try {
           const { task: now } = await api(`/api/tasks/${t.task_id}`);
@@ -480,7 +480,7 @@
       }).join('') || '<tr><td colspan="6" class="empty">Nothing matches. Change the filters, or use "Find businesses" above.</td></tr>';
       document.querySelectorAll('[data-prep]').forEach((b) => (b.onclick = async () => {
         const l = leads.find((x) => String(x.id) === b.dataset.prep);
-        try { if (l.status === 'New') await api('/api/packages', { method: 'POST', body: { leads: [l.id] } }); } catch (err) { toast(err.message); }
+        try { if (l.status === 'New') { const r = await api('/api/packages', { method: 'POST', body: { leads: [l.id] } }); location.hash = `#project?id=${r.project}`; return; } } catch (err) { toast(err.message); }
         location.hash = `#package?leads=${l.id}`;
       }));
       document.querySelectorAll('[data-lead]').forEach((s) => (s.onchange = async () => {
@@ -627,7 +627,7 @@
     destroyCharts();
     $modal.innerHTML = '';
     const { view, params } = parseHash();
-    document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === (view === 'package' ? 'leads' : view)));
+    document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === ({ package: 'projects', project: 'projects' }[view] || view)));
     try {
       await (VIEWS[view] || viewOverview)(params);
     } catch (err) {

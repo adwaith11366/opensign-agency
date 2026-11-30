@@ -7,6 +7,7 @@ import { addOutput, getLead, updateLead } from '../db/records.js';
 import { createTask } from '../workflow/tasks.js';
 import { conversation } from '../workflow/mailbox.js';
 import { BlockedError } from '../workflow/errors.js';
+import { isFollowupBatch, writeFollowups } from './crew.js';
 import { dropDemos } from '../workflow/websites.js';
 import { redoOf, reviseMessage } from './revise.js';
 import { AGENCY_CONTEXT, bossName, outreachLanguage, requireAi, slugify } from './common.js';
@@ -35,6 +36,7 @@ async function questionList() {
 }
 
 export async function runJanis(task) {
+  if (isFollowupBatch(task)) return writeFollowups(task);
   requireAi('Janis');
   const original = redoOf(task);
   if (original) return reviseMessage(task, original, 'Janis');

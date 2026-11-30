@@ -7,7 +7,7 @@ import { dropDemos } from './websites.js';
 
 export class MailError extends Error {}
 
-export const SENDABLE = ['outreach', 'reply', 'demo_message'];
+export const SENDABLE = ['outreach', 'followup', 'reply', 'demo_message'];
 const NO_CONTACT = ['Do not contact', 'Not interested', 'Bad email'];
 const ADDRESS = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;
 
@@ -44,6 +44,13 @@ export async function sendOutput(id) {
   if (/https?:\/\/localhost/i.test(text)) throw new MailError('Its demo link only works on this PC. Prepare it on the hosted site.');
   const slug = /\/sites\/([a-z0-9-]+)/.exec(text)?.[1];
   if (slug && !db.prepare("SELECT 1 FROM outputs WHERE kind = 'site' AND client_slug = ? AND status IN ('approved','published') LIMIT 1").get(slug)) throw new MailError('Approve its demo website first, or the link in this email will not open.');
+  if (o.kind === 'followup') {
+    const first = db.prepare("SELECT s.* FROM sent_messages s JOIN outputs o2 ON o2.id = s.output_id WHERE s.lead_id = ? AND o2.kind = 'outreach' ORDER BY s.test, s.id DESC LIMIT 1").get(lead.id);
+    if (!first) throw new MailError('Send the first email before the follow-up.');
+    if (!first.test && Date.now() - Date.parse(first.sent_at) < 3 * 864e5) throw new MailError(`Wait until ${new Date(Date.parse(first.sent_at) + 3 * 864e5).toISOString().slice(0, 10)}: 3 days after the first email.`);
+    if (first.test && status?.live) throw new MailError('The first email only went to you as a test. Send it for real first.');
+    if (db.prepare('SELECT 1 FROM received_messages WHERE lead_id = ? AND test = 0').get(lead.id)) throw new MailError('They already replied, so no follow-up is needed.');
+  }
   if (o.kind === 'outreach') {
     if (/(don['’]?t|do not|doesn['’]?t|does not) (currently )?have (a|any) website|missing a website|without a website/i.test(text)) throw new MailError('It says the business has no website, which we have not confirmed. Send it back first.');
     if (db.prepare("SELECT 1 FROM sent_messages s JOIN outputs o2 ON o2.id = s.output_id WHERE s.lead_id = ? AND o2.kind = 'outreach' AND s.test = 0 LIMIT 1").get(lead.id)) throw new MailError('This business already got a first message.');
@@ -119,7 +126,7 @@ export async function refreshMailStatus() {
   if (!mailScriptConfigured()) return;
   try {
     const s = await callMailScript('status');
-    status = typeof s.live === 'boolean' ? { live: s.live, limit: s.limit, sentToday: s.sentToday, problem: null } : { problem: 'The Google script is the old version: paste the new one and deploy it.' };
+    status = typeof s.live === 'boolean' ? { live: s.live, limit: s.limit, sentToday: s.sentToday, from: s.from || null, problem: null } : { problem: 'The Google script is the old version: paste the new one and deploy it.' };
   } catch (err) {
     status = { problem: err.message };
   }

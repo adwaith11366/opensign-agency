@@ -79,22 +79,47 @@ function net(t) {
     const answer = props.categories ? { categories: ['cafe'], district: 'Riga', count: 10 }
       : props.sites ? { sites: ids.map((id) => ({ lead_id: id, tagline: words, about: 'A cafe.', items: [{ name: 'Coffee', description: 'Example' }] })) }
         : props.items?.items?.properties?.email ? { items: ids.map((id) => ({ lead_id: id, subject: 'A demo for you', email: 'Hello, see DEMO_LINK', message: 'Hi DEMO_LINK' })) }
-          : props.intent ? janis : {};
+          : props.looks ? { looks: ids.map((id) => ({ lead_id: id, look: 'night', reason: 'it fits' })) }
+            : props.reply ? { reply: 'We open at 08:00.', booking_complete: true, name: 'A', contact: 'a@b.lv', when: 'today', party_size: '2' }
+              : props.intent ? janis : {};
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) } }] }));
   });
 }
-let search;
-const pack = () => packageReport({ taskId: search.task_id });
+let project;
+const pack = () => packageReport({ projectId: project.id });
+/** Let the worker run every queued task, as the server does. */
+async function drain() {
+  const { tick } = await import('../src/workflow/worker.js');
+  for (let i = 0; i < 40 && listTasks({ status: 'Queued' }).length; i++) await tick();
+}
 const solo = () => pack().find((p) => p.lead.name === 'Solo Test');
 
-test('a search queues the writing and the building, and each business gets its package', async (t) => {
+test('one task to Mara: a project, and all 8 employees work on every shop', async (t) => {
   net(t);
-  search = createTask({ title: 'Find 10 cafes', agent: 'Andris' });
-  await runAndris(search);
-  const kids = listTasks({ parent: search.task_id });
-  assert.deepEqual(kids.map((k) => k.agent).sort(), ['Arturs', 'Elina']);
-  for (const k of kids) await (k.agent === 'Elina' ? runElina(k) : runArturs(k));
+  const root = createTask({ title: 'Find me 10 cafes', agent: 'Mara' });
+  await drain();
+  const { listProjects, projectDetail } = await import('../src/workflow/projects.js');
+  project = listProjects().find((x) => x.task_id === root.task_id);
+  assert.ok(project);
+  const d = projectDetail(project.id);
+  assert.deepEqual([...new Set(d.tasks.map((x) => x.agent))].sort(), ['Andris', 'Arturs', 'Elina', 'Janis', 'Liva', 'Mara', 'Oskars', 'Rita']);
+  assert.ok(d.tasks.every((x) => x.status === 'Completed'), JSON.stringify(d.tasks));
+  assert.equal(getTask(root.task_id).status, 'Completed');
+  assert.equal(d.shops.length, 2);
+  assert.equal(d.project.status, 'Ready for you');
+  assert.match(d.log[0].note, /Ready for you\. 2 of 10 shops found/);
+  assert.ok(d.log.some((x) => x.actor === 'Mara' && /Andris searches now/.test(x.note)));
+  const s = d.shops.find((x) => x.lead.name === 'Solo Test');
+  assert.deepEqual([s.look, s.email, s.message, s.website, s.chatbot, s.followup], ['night', 'Waiting for approval', 'Waiting for approval', 'Waiting for approval', 'Added', 'Waiting for approval']);
+  assert.equal(d.shops.find((x) => x.lead.name === 'Duo Test').followup, '-');
+  assert.ok(['OK', 'Problems found'].includes(s.checked));
   const p = solo();
+  assert.match(readFileSync(join(SITES_DIR, p.site.client_slug, 'chatbot.json'), 'utf8'), /"demo": true/);
+  const { tabRows: rows, PROJECTS_TAB } = await import('../src/ledger/tabs.js');
+  assert.ok(rows()[PROJECTS_TAB].some((r) => r[4] === 'Solo Test' && r[8] === 'hi@gmail.com' && r[13] === 'night'));
+  // The chatbot on a demo books nothing.
+  const { answerVisitor } = await import('../src/chat/visitor.js');
+  assert.equal((await answerVisitor(p.site.client_slug, [], 'Book a table')).booking, null);
   assert.equal(p.email.status, 'draft');
   assert.match(p.email.body, new RegExp(`https://agency.example/sites/${p.site.client_slug}/`));
   assert.equal(pack().find((x) => x.lead.name === 'Duo Test').email, null);
@@ -103,10 +128,12 @@ test('a search queues the writing and the building, and each business gets its p
   assert.match(html, /not the official website of Solo Test/);
   assert.match(html, /Monday: 08:00-20:00/);
   assert.match(html, /os-time/);
+  assert.match(html, /#c99a2e/); // Liva's look
+  assert.match(html, /widget\/chatbot\.js/);
   assert.ok(!html.includes('<b>here</b>'));
-  // Running the same task again makes nothing twice.
+  // Running every task again makes nothing twice.
   const before = listOutputs({ limit: 1000 }).length;
-  for (const k of kids) await (k.agent === 'Elina' ? runElina(k) : runArturs(k));
+  for (const k of d.tasks.filter((x) => x.agent === 'Elina' || x.agent === 'Arturs')) await (k.agent === 'Elina' ? runElina(getTask(k.task_id)) : runArturs(getTask(k.task_id)));
   assert.equal(listOutputs({ limit: 1000 }).length, before);
 });
 
@@ -127,7 +154,10 @@ test('the email waits for its website, and approving a found demo starts no chat
   assert.match(kept, /draft-/);
   assert.equal(decide(p.site.id, 'approve').created, null);
   assert.equal(existsSync(join(SITES_DIR, p.site.client_slug, 'index.html')), true);
+  decide(p.followup.id, 'approve');
+  await assert.rejects(sendOutput(p.followup.id), /Send the first email before the follow-up/);
   await sendOutput(p.email.id);
+  await assert.rejects(sendOutput(p.followup.id), /Wait until/);
   assert.equal(sentMail.length, 1);
   assert.equal(sentMail[0].to, 'hi@gmail.com');
   assert.equal(mailbook().find((m) => m.output_id === p.email.id).status, 'Sent');
@@ -154,6 +184,7 @@ test('a reply is in the mail list, the sheet and the brief; a yes gets every que
   assert.equal(got.length, 1);
   assert.equal(got[0].business, 'Solo Test');
   const rows = tabRows();
+  assert.ok(rows[MAIL_TAB].some((r) => r[0] === 'Made, not sent' && r[5] === 'Follow-up email'));
   assert.ok(rows[MAIL_TAB].some((r) => r[0] === 'Received' && r[7].startsWith('Yes, tell me more')));
   assert.ok(rows[MAIL_TAB].some((r) => r[0] === 'Sent' && r[4] === 'hi@gmail.com'));
   assert.ok(rows[SITES_TAB].some((r) => r[0] === 'Solo <Renamed>' && r[2] === 'Online'));
@@ -173,9 +204,10 @@ test('a reply is in the mail list, the sheet and the brief; a yes gets every que
 test('any task about businesses starts the workflow, whoever gets it; other work does not', async () => {
   const { takeIntoWorkflow } = await import('../src/workflow/intake.js');
   const go = (agent, title, extra = {}) => takeIntoWorkflow(createTask({ agent, title, ...extra }));
-  for (const [agent, title] of [['Mara', 'Find 10 cafes'], ['Elina', 'Write emails to 5 hair salons in Teika'], ['Arturs', 'Make websites for 8 dentists'], ['Janis', 'Get me 3 restaurants']]) {
+  for (const [agent, title] of [['Mara', 'Find 12 cafes'], ['Elina', 'Write emails to 5 hair salons in Teika'], ['Arturs', 'Make websites for 8 dentists'], ['Janis', 'Get me 3 restaurants']]) {
     const t = createTask({ agent, title });
-    assert.match(takeIntoWorkflow(t).summary, /Started the workflow/, title);
+    assert.match(takeIntoWorkflow(t).summary, /Started project \d+/, title);
+    assert.equal(getTask(t.task_id).project_id, t.project_id);
     takeIntoWorkflow(t); // Retry starts no second search
     assert.deepEqual(listTasks({ parent: t.task_id }).map((x) => [x.agent, x.title]), [['Andris', title]]);
   }

@@ -140,6 +140,31 @@ CREATE TABLE IF NOT EXISTS received_messages (
   received_at  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS projects (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id     TEXT,
+  title       TEXT NOT NULL,
+  wanted      INTEGER,
+  status      TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_leads (
+  project_id  INTEGER NOT NULL,
+  lead_id     INTEGER NOT NULL,
+  added_at    TEXT NOT NULL,
+  PRIMARY KEY (project_id, lead_id)
+);
+
+CREATE TABLE IF NOT EXISTS project_log (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id  INTEGER NOT NULL,
+  at          TEXT NOT NULL,
+  actor       TEXT NOT NULL,
+  note        TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key    TEXT PRIMARY KEY,
   value  TEXT
@@ -152,6 +177,7 @@ CREATE TABLE IF NOT EXISTS settings (
   for (const c of ['need', 'score', 'evidence', 'checked_at', 'hours', 'details']) if (!have.has(c)) db.exec(`ALTER TABLE leads ADD COLUMN ${c} TEXT`);
 }
 if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'lead_id'").get()) db.exec('ALTER TABLE tasks ADD COLUMN lead_id INTEGER');
+if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'project_id'").get()) db.exec('ALTER TABLE tasks ADD COLUMN project_id INTEGER');
 if (!db.prepare("SELECT 1 FROM pragma_table_info('outputs') WHERE name = 'edited_at'").get()) db.exec('ALTER TABLE outputs ADD COLUMN edited_at TEXT');
 
 export const nowIso = () => new Date().toISOString();

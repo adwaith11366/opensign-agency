@@ -8,6 +8,7 @@ import { updateLead, upsertLead } from '../db/records.js';
 import { assess, pool } from './sitecheck.js';
 import { BlockedError } from '../workflow/errors.js';
 import { startPackages } from '../workflow/packages.js';
+import { addLeads, createProject, logProject } from '../workflow/projects.js';
 import { usefulTags } from './facts.js';
 import { numberIn } from './common.js';
 
@@ -294,6 +295,23 @@ export async function runAndris(task) {
   const queue = [];
   for (let k = 0; k < Math.max(none.length, some.length); k++) queue.push(...[none[k], some[k]].filter(Boolean));
 
+  // The shops go to the rest of the team while the search goes on: the first 5 at once, then every 10.
+  const listOnly = /\b(list only|only (a |the )?list|leads only|only leads)\b/i.test(text);
+  let projectId = task.project_id;
+  if (!projectId) {
+    projectId = createProject({ taskId: task.task_id, title: task.title, wanted: plan.count }).id;
+    logProject(projectId, 'Mara', `Opened this project for Andris's search (${plan.count} wanted). The shops he finds go to the rest of the team as he finds them.`);
+  }
+  const team = !listOnly && aiAvailable();
+  const pending = [];
+  const handed = [];
+  const flush = () => {
+    if (!pending.length) return;
+    const group = pending.splice(0);
+    const tasks = team ? startPackages(group, { parentTask: { ...task, project_id: projectId }, projectId }) : (addLeads(projectId, group), []);
+    handed.push(...tasks);
+    logProject(projectId, 'Andris', `Found ${created} of ${plan.count} so far: ${group.map((l) => l.name).join(', ')}.${tasks.length ? ` Handed to ${tasks.map((t) => `${t.agent} (${t.task_id})`).join(', ')}.` : ''}`);
+  };
   const byNeed = {};
   const saved = [];
   let created = 0;
@@ -307,7 +325,9 @@ export async function runAndris(task) {
     const put = upsertLead({ ...l, ...a, missing: `${a.need}. ${a.evidence}` });
     if (put.created) {
       saved.push(put.lead);
+      pending.push(put.lead);
       created++;
+      if (pending.length >= (handed.length ? 10 : 5)) flush();
       if (l.email) withEmail++;
       byNeed[a.need] = (byNeed[a.need] || 0) + 1;
     }
@@ -316,13 +336,12 @@ export async function runAndris(task) {
 
   const where = plan.district || 'Riga';
   const kinds = Object.entries(byNeed).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(', ');
-  // Unless the Boss only wants a list, each business gets an email, a message and a demo website.
-  const next = aiAvailable() && !/\b(list only|only (a |the )?list|leads only|only leads)\b/i.test(text) ? startPackages(saved, { parentTask: task }) : [];
-  const then = next.length ? ` Elina is writing the emails and messages (${next[1].task_id}) and Arturs is building the demo websites (${next[0].task_id}).` : '';
+  flush();
+  const then = handed.length ? ` They went to the team in groups as they were found: ${handed.length} task(s) for Liva, Elina and Janis; Arturs, Rita and Oskars follow.` : '';
   const summary = created
     ? `Found ${created} real businesses in ${where} that seem to need our help (${withEmail} with email): ${kinds}. Checked ${checked}. Source: OpenStreetMap via ${via}.${then}`
     : `No new businesses with a clear need in ${where} (checked ${checked}; ${all.length} listed). Try another kind of business or district. Source: OpenStreetMap via ${via}.`;
-  return { summary, outputLink: `/app#package?task=${task.task_id}` };
+  return { summary, outputLink: `/app#project?id=${projectId}` };
 }
 
 /** Check leads already in the list again: those never checked first, then the oldest checks. */

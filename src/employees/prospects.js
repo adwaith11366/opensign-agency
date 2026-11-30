@@ -1,11 +1,13 @@
 // The batch work for found businesses: Elina's emails and messages, Arturs's demo websites.
+// (Liva, Janis, Rita and Oskars: see crew.js.)
 // Facts (name, address, phone, hours) come straight from OpenStreetMap; the AI only writes the wording.
 
 import { join } from 'node:path';
 import { arr, generateJson, obj, str } from '../ai/index.js';
+import { db } from '../db/index.js';
 import { addOutput, getLead, updateLead } from '../db/records.js';
 import { BlockedError } from '../workflow/errors.js';
-import { PROSPECT, demoUrl, leadsOf, needsSite, needsWriting, prospectSlug } from '../workflow/packages.js';
+import { PROSPECT, demoUrl, leadsOf, nextStage, needsSite, needsWriting, prospectSlug } from '../workflow/packages.js';
 import { AGENCY_CONTEXT, SITES_DIR, bossName, bossTone, outreachLanguage, writeFile } from './common.js';
 import { withoutKit } from './kit.js';
 import { freshTags, hoursLines, parseHours, usefulTags } from './facts.js';
@@ -15,7 +17,7 @@ const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (
 const aiLang = () => (/^latvian/i.test(outreachLanguage()) ? 'lv' : /^russian/i.test(outreachLanguage()) ? 'ru' : 'en');
 
 /** Run batches one after another; what a batch left undone is tried again one by one. */
-async function inBatches(list, size, undone, fn) {
+export async function inBatches(list, size, undone, fn) {
   const errors = [];
   for (const batch of chunks(list, size)) {
     try { await fn(batch); } catch (err) { errors.push(err.message); }
@@ -29,7 +31,7 @@ async function inBatches(list, size, undone, fn) {
   return errors;
 }
 
-const PLACEHOLDER = /\[[^\]]*\]|\bplaceholder\b/i;
+export const PLACEHOLDER = /\[[^\]]*\]|\bplaceholder\b/i;
 const withoutToken = (s) => String(s || '').replace(/[[{]+\s*DEMO_LINK\s*[\]}]+/gi, '');
 export const isWritingBatch = (t) => /^Prepare emails and messages/.test(t.title);
 export const isSiteBatch = (t) => /^Build demo websites/.test(t.title);
@@ -86,19 +88,24 @@ export async function writeForLeads(task) {
   });
   const missing = leadsOf(task).filter(needsWriting);
   if (missing.length) throw new BlockedError(`Wrote ${messages} of ${todo.length}. Still missing: ${missing.map((l) => l.name).join(', ')}. ${errors[0] || 'The AI skipped them.'} Press Retry to do only those.`);
-  return { summary: `Wrote ${emails} email(s) and ${messages} message(s), each with its demo link. ${messages - emails ? `${messages - emails} business(es) have no email address listed, so they have a message only. ` : ''}They wait for your approval.`, outputLink: `/app#package?task=${task.parent_task_id || ''}&leads=${todo.map((l) => l.id).join(',')}` };
+  return { summary: `Wrote ${emails} email(s) and ${messages} message(s), each with its demo link. ${messages - emails ? `${messages - emails} business(es) have no email address listed, so they have a message only. ` : ''}They wait for your approval.`, outputLink: task.project_id ? `/app#project?id=${task.project_id}` : `/app#package?leads=${todo.map((l) => l.id).join(',')}` };
 }
 
 // Arturs ----------------------------------------------------------------------
 
-const THEMES = {
-  food: { main: '#c2571a', dark: '#3a2418', heading_font: 'Playfair Display', body_font: 'Source Sans 3' },
-  beauty: { main: '#b04a72', dark: '#3b2030', heading_font: 'Cormorant Garamond', body_font: 'Mulish' },
-  green: { main: '#2e7d4f', dark: '#173326', heading_font: 'Lora', body_font: 'Nunito Sans' },
-  trade: { main: '#1f6fb2', dark: '#14263a', heading_font: 'Barlow', body_font: 'Barlow' },
-  shop: { main: '#5a4fb0', dark: '#231f42', heading_font: 'Poppins', body_font: 'Inter' },
-  health: { main: '#0f7c86', dark: '#0d2f36', heading_font: 'Manrope', body_font: 'Manrope' },
+// Liva chooses one of these for each demo.
+export const LOOKS = {
+  food: { about: 'warm browns and orange, classic serif: cafes, restaurants, bakeries', main: '#c2571a', dark: '#3a2418', heading_font: 'Playfair Display', body_font: 'Source Sans 3' },
+  beauty: { about: 'soft rose, elegant serif: salons, beauty, massage', main: '#b04a72', dark: '#3b2030', heading_font: 'Cormorant Garamond', body_font: 'Mulish' },
+  green: { about: 'fresh green, gentle serif: flowers, pets, organic, garden', main: '#2e7d4f', dark: '#173326', heading_font: 'Lora', body_font: 'Nunito Sans' },
+  trade: { about: 'clear blue, sturdy sans: repairs, bikes, cars, gyms', main: '#1f6fb2', dark: '#14263a', heading_font: 'Barlow', body_font: 'Barlow' },
+  shop: { about: 'violet, modern sans: shops, fashion, furniture, gifts', main: '#5a4fb0', dark: '#231f42', heading_font: 'Poppins', body_font: 'Inter' },
+  health: { about: 'calm teal, clean sans: dentists, opticians, vets, clinics', main: '#0f7c86', dark: '#0d2f36', heading_font: 'Manrope', body_font: 'Manrope' },
+  night: { about: 'dark with gold, bold sans: bars, pubs, tattoo, nightlife', main: '#c99a2e', dark: '#141414', heading_font: 'Oswald', body_font: 'Lato' },
+  sunny: { about: 'bright yellow and red, friendly rounded: fast food, kids, ice cream', main: '#d9480f', dark: '#3d2b00', heading_font: 'Fredoka', body_font: 'Nunito' },
 };
+const THEMES = LOOKS;
+export const defaultLook = (lead) => THEME_OF[lead.category] || 'shop';
 const THEME_OF = { cafe: 'food', restaurant: 'food', bar: 'food', pub: 'food', fast_food: 'food', bakery: 'food', pastry: 'food', hairdresser: 'beauty', beauty: 'beauty', massage: 'beauty', tattoo: 'trade', florist: 'green', pet: 'green', veterinary: 'health', dentist: 'health', optician: 'health', bicycle: 'trade', car_repair: 'trade', fitness: 'trade', furniture: 'shop' };
 
 /** Everything we know for certain about a business, read again from OpenStreetMap when it can be reached. */
@@ -121,6 +128,9 @@ function plainWords(lead) {
   };
 }
 
+/** The look Liva chose for this business, or the usual one for its kind. */
+const lookOf = (lead) => { try { const k = JSON.parse(db.prepare("SELECT body FROM outputs WHERE lead_id = ? AND kind = 'look' ORDER BY id DESC LIMIT 1").get(lead.id)?.body || '{}').look; return LOOKS[k] ? k : defaultLook(lead); } catch { return defaultLook(lead); } };
+
 export function prospectPage(lead, facts, words, lang = 'en') {
   const week = parseHours(facts.hours);
   return {
@@ -137,7 +147,7 @@ export function prospectPage(lead, facts, words, lang = 'en') {
     email: String(lead.email || '').split(/[;,\s]/)[0].trim(),
     lat: lead.lat,
     lon: lead.lon,
-    theme: THEMES[THEME_OF[lead.category] || 'shop'],
+    theme: (({ about, ...t }) => t)(LOOKS[lookOf(lead)]),
     source: `OpenStreetMap, ${facts.checkedLive ? 'read' : 'saved'} ${new Date().toISOString().slice(0, 10)}`,
   };
 }
@@ -179,5 +189,7 @@ If the business name shows what it really sells, go by the name. Language of eve
   });
   const missing = leadsOf(task).filter(needsSite);
   if (missing.length) throw new BlockedError(`Built ${built} of ${todo.length}. Still missing: ${missing.map((l) => l.name).join(', ')}. ${errors[0] || 'The AI skipped them.'} Press Retry to do only those.`);
-  return { summary: `Built ${built} demo website(s); ${withHours} show real opening hours with bookable times, the others ask the owner to confirm. They are private until you approve them.`, outputLink: `/app#package?task=${task.parent_task_id || ''}&leads=${todo.map((l) => l.id).join(',')}` };
+  const rita = nextStage(task, 'Rita');
+  const oskars = nextStage(task, 'Oskars');
+  return { summary: `Built ${built} demo website(s); ${withHours} show real opening hours with bookable times${built > withHours ? ', the others ask the owner to confirm' : ''}. Rita adds the chatbots (${rita?.task_id}) and Oskars checks them (${oskars?.task_id}). They are private until you approve them.`, outputLink: task.project_id ? `/app#project?id=${task.project_id}` : `/app#package?leads=${todo.map((l) => l.id).join(',')}` };
 }

@@ -6,6 +6,7 @@ import { AiUnavailableError } from '../ai/index.js';
 import { listTasks, nextQueuedTask, setStatus } from './tasks.js';
 import { HANDLERS } from '../employees/index.js';
 import { takeIntoWorkflow } from './intake.js';
+import { afterProjectTask } from './projects.js';
 import { BlockedError } from './errors.js';
 import { asEmployee } from '../employees/kit.js';
 
@@ -22,6 +23,7 @@ async function runOne(employee, task) {
     setStatus(task.task_id, 'In Progress', { actor: employee.name, note: 'Picked up' });
     const handler = HANDLERS[employee.id];
     const result = takeIntoWorkflow(task) ?? await asEmployee(employee.id, () => handler(task));
+    afterProjectTask({ ...task, project_id: task.project_id ?? null }, result.summary ?? 'Done.');
     setStatus(task.task_id, 'Completed', {
       actor: employee.name,
       outputLink: result.outputLink ?? null,
@@ -34,6 +36,7 @@ async function runOne(employee, task) {
     if (!(err instanceof BlockedError) && !(err instanceof AiUnavailableError)) {
       console.error(`[worker] ${employee.name} ${task.task_id} failed:`, err);
     }
+    afterProjectTask(task, `Blocked: ${reason.slice(0, 300)}`, true);
     setStatus(task.task_id, 'Blocked', { actor: employee.name, blockedReason: reason.slice(0, 500) });
   } finally {
     running.delete(employee.name);

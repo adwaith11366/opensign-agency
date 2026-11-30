@@ -10,9 +10,10 @@ import { runningTasks } from '../workflow/worker.js';
 import { ApprovalError, decide } from '../workflow/approvals.js';
 import { MailError, SENDABLE, mailStatus, collectReplies, recipientFor, refreshMailStatus, sendOutput } from '../workflow/mailbox.js';
 import { packageReport, startPackages } from '../workflow/packages.js';
+import { createProject, listProjects, logProject, projectDetail } from '../workflow/projects.js';
 import { WebsiteError, dropDemos, editWebsite, listWebsites, putOnline, takeOffline } from '../workflow/websites.js';
 import { mailbook } from '../workflow/mailbook.js';
-import { MAIL_TAB, SITES_TAB, syncTabs, tabsProblem } from '../ledger/tabs.js';
+import { MAIL_TAB, PROJECTS_TAB, SITES_TAB, syncTabs, tabsProblem } from '../ledger/tabs.js';
 import { LEDGER_TAB } from '../ledger/schema.js';
 import { agencyReport, reportCsv, rangeFor } from '../reports/agency.js';
 import { buildBriefFromDb, emailConfigured, sendDailyBrief } from '../reports/brief-service.js';
@@ -217,7 +218,7 @@ export function createApp() {
   // Everything prepared for found businesses.
   app.get('/api/packages', wrap((req, res) => {
     const leadIds = String(req.query.leads || '').split(',').map(Number).filter(Boolean).slice(0, 200);
-    const items = packageReport({ taskId: req.query.task || null, leadIds });
+    const items = packageReport({ taskId: req.query.task || null, leadIds, projectId: Number(req.query.project) || null });
     res.json({
       task: req.query.task ? getTask(req.query.task) : null,
       work: req.query.task ? listTasks({ parent: req.query.task }) : [],
@@ -227,16 +228,27 @@ export function createApp() {
   app.post('/api/packages', wrap((req, res) => {
     const leads = (Array.isArray(req.body?.leads) ? req.body.leads : []).map((id) => getLead(Number(id))).filter(Boolean);
     if (!leads.length) return res.status(400).json({ error: 'Choose at least one lead' });
-    const tasks = startPackages(leads, { assignedBy: 'Boss' });
+    if (!leads.some((l) => !db.prepare("SELECT 1 FROM outputs WHERE lead_id = ? AND kind IN ('outreach','message','site') AND status != 'rejected'").get(l.id))) return res.status(400).json({ error: 'It already has its emails and demo website' });
+    const p = createProject({ title: `Prepare ${leads.map((l) => l.name).join(', ').slice(0, 200)}` });
+    logProject(p.id, 'Mara', 'Opened this project from the Leads list.');
+    const tasks = startPackages(leads, { assignedBy: 'Boss', projectId: p.id });
     if (!tasks.length) return res.status(400).json({ error: 'It already has its emails and demo website' });
-    res.status(201).json({ tasks });
+    logProject(p.id, 'Mara', `Gave the work to ${tasks.map((t) => `${t.agent} (${t.task_id})`).join(', ')}.`);
+    res.status(201).json({ tasks, project: p.id });
   }));
   app.post('/api/packages/:lead/approve', wrap((req, res) => {
     const [p] = packageReport({ leadIds: [Number(req.params.lead)] });
     if (!p) return res.status(404).json({ error: 'Not found' });
     const done = [];
-    for (const o of [p.site, p.email, p.message]) if (o?.status === 'draft') { decide(o.id, 'approve'); done.push(o.kind); }
+    for (const o of [p.site, p.email, p.message, p.followup]) if (o?.status === 'draft') { decide(o.id, 'approve'); done.push(o.kind); }
     res.json({ approved: done });
+  }));
+
+  app.get('/api/projects', wrap((req, res) => res.json(listProjects())));
+  app.get('/api/projects/:id', wrap((req, res) => {
+    const d = projectDetail(Number(req.params.id));
+    if (!d) return res.status(404).json({ error: 'Not found' });
+    res.json(d);
   }));
 
   app.get('/api/websites', wrap((req, res) => res.json(listWebsites())));
@@ -258,7 +270,7 @@ export function createApp() {
 
   // The Google Sheet, read live.
   app.get('/api/sheet/:tab', wrap(async (req, res) => {
-    const title = { ledger: LEDGER_TAB, mail: MAIL_TAB, websites: SITES_TAB }[req.params.tab];
+    const title = { ledger: LEDGER_TAB, projects: PROJECTS_TAB, mail: MAIL_TAB, websites: SITES_TAB }[req.params.tab];
     const sheets = await import('../bridges/sheets.js');
     if (!title) return res.status(404).json({ error: 'Not found' });
     if (!sheets.sheetsConfigured()) return res.status(400).json({ error: 'The Google Sheet is not linked here.' });
