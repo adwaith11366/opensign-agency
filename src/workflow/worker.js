@@ -5,6 +5,7 @@ import { EMPLOYEES } from '../config/employees.js';
 import { AiUnavailableError } from '../ai/index.js';
 import { listTasks, nextQueuedTask, setStatus } from './tasks.js';
 import { HANDLERS } from '../employees/index.js';
+import { takeIntoWorkflow } from './intake.js';
 import { BlockedError } from './errors.js';
 import { asEmployee } from '../employees/kit.js';
 
@@ -20,7 +21,7 @@ async function runOne(employee, task) {
   try {
     setStatus(task.task_id, 'In Progress', { actor: employee.name, note: 'Picked up' });
     const handler = HANDLERS[employee.id];
-    const result = await asEmployee(employee.id, () => handler(task));
+    const result = takeIntoWorkflow(task) ?? await asEmployee(employee.id, () => handler(task));
     setStatus(task.task_id, 'Completed', {
       actor: employee.name,
       outputLink: result.outputLink ?? null,

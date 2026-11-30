@@ -5,6 +5,8 @@ import { restoreFiles } from './src/employees/common.js';
 import { createApp } from './src/server/app.js';
 import { startWorker } from './src/workflow/worker.js';
 import { maybeSendScheduledBrief } from './src/reports/brief-service.js';
+import { collectReplies, refreshMailStatus } from './src/workflow/mailbox.js';
+import { syncTabs } from './src/ledger/tabs.js';
 import { retryUnsynced } from './src/ledger/sync.js';
 import { aiProblem, MODEL, refreshAiStatus } from './src/ai/index.js';
 
@@ -23,9 +25,19 @@ app.listen(port, process.env.HOST || '127.0.0.1', async () => {
   const waiting = retryUnsynced();
   if (waiting) console.log(`  Ledger: sending ${waiting} task(s) to the Google Sheet`);
   startWorker();
+  // Client replies and the mail script's status, every 10 minutes.
+  const mail = async () => {
+    await refreshMailStatus();
+    const n = await collectReplies();
+    if (n) console.log(`[mail] ${n} new reply task(s)`);
+  };
+  const runMail = () => mail().catch((err) => console.error('[mail]', err.message));
+  runMail();
+  setInterval(runMail, 600000);
   // Once a minute: daily brief when it's due, and re-send any ledger rows that failed to sync.
   setInterval(() => {
     maybeSendScheduledBrief().catch((err) => console.error('[brief]', err));
     retryUnsynced();
+    syncTabs().catch((err) => console.error('[sheet]', err.message));
   }, 60000);
 });

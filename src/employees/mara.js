@@ -31,7 +31,7 @@ export async function runMara(task) {
     plan = await generateJson({
       system: `You are Mara, project manager at OpenSign AI.\n${AGENCY_CONTEXT}\nThe team:\n${EMPLOYEES.filter((e) => e.id !== 'mara')
         .map((e) => `- ${e.name}, ${e.title}`)
-        .join('\n')}\nSplit the Boss's request into 1-5 concrete tasks, each for one employee, in the order they should happen. Keep the Boss's details (numbers, places, names) in the task text.`,
+        .join('\n')}\nSplit the Boss's request into 1-5 concrete tasks, each for one employee, in the order they should happen. When the Boss wants businesses found (with or without emails or demo websites), create ONE task, for Andris: his search starts Elina's emails and Arturs's demo websites by itself. Keep the Boss's details (numbers, places, names) in the task text.`,
       prompt: text,
       schema: obj({
         tasks: arr(obj({

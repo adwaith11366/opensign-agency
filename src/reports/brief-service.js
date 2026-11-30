@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { db, getSetting, setSetting } from '../db/index.js';
 import { buildDailyBrief } from './daily-brief.js';
 import { employeeKpis, rangeFor } from './agency.js';
+import { mailForBrief } from '../workflow/mailbook.js';
+import { listWebsites } from '../workflow/websites.js';
 import { toLedgerTask } from '../ledger/sync.js';
 import { createTask, setStatus } from '../workflow/tasks.js';
 import { FILES_DIR, writeFile } from '../employees/common.js';
@@ -20,6 +22,8 @@ export function buildBriefFromDb(now = new Date(), excludeTaskId = null) {
   return buildDailyBrief(tasks, {
     now,
     kpis: employeeKpis(since, until),
+    mail: mailForBrief(now),
+    websites: listWebsites().filter((w) => w.created_at >= new Date(now.getTime() - 864e5).toISOString()),
     dashboardUrl: process.env.PUBLIC_URL ? `${process.env.PUBLIC_URL.replace(/\/$/, '')}/app` : undefined,
   });
 }

@@ -4,6 +4,8 @@
 import { aiAvailable, aiProblem, toolChat } from '../ai/index.js';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
+import { mailbook } from '../workflow/mailbook.js';
+import { listWebsites } from '../workflow/websites.js';
 import { addChatMessage, getChatHistory, listLeads, listOutputs } from '../db/records.js';
 import { countByStatus, createTask, getTask, getTaskEvents, listTasks } from '../workflow/tasks.js';
 import { runningTasks } from '../workflow/worker.js';
@@ -69,13 +71,23 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { period: { type: 'string', enum: ['day', 'week'] } }, required: ['period'], additionalProperties: false },
   },
   {
+    name: 'get_mail',
+    description: 'Company mail: emails to send, sent and received (client replies), newest first.',
+    input_schema: { type: 'object', properties: { box: { type: 'string', enum: ['to_send', 'sent', 'received'] } }, required: ['box'], additionalProperties: false },
+  },
+  {
+    name: 'get_websites',
+    description: 'Every website the agency has made, with its state and address.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'list_pending_approvals',
     description: 'Outputs waiting for the Boss to approve: outreach drafts, posts, brand kits, demo sites, chatbots, replies.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'create_task',
-    description: 'Create a new task in the ledger and assign it to an employee. Only use when the Boss asks for something to be done. "Content Writer" means Elina; "Project Manager" means Mara.',
+    description: 'Create a new task in the ledger and assign it to an employee. Only use when the Boss asks for something to be done. "Content Writer" means Elina; "Project Manager" means Mara. To find businesses, create one task for Andris only: his search starts the emails, messages and demo websites by itself.',
     input_schema: {
       type: 'object',
       properties: {
@@ -161,7 +173,7 @@ export function runTool(name, input, ctx) {
       return {
         period: input.period || 'today',
         count: total,
-        leads: rows.map((l) => ({ name: l.name, category: l.category, address: l.address, email: l.email, phone: l.phone, instagram: l.instagram, facebook: l.facebook, source: l.source, status: l.status, found: local(l.created_at) })),
+        leads: rows.map((l) => ({ name: l.name, category: l.category, address: l.address, email: l.email, phone: l.phone, instagram: l.instagram, facebook: l.facebook, source: l.source, need: l.need, priority: l.score, evidence: l.evidence, website: l.website, status: l.status, found: local(l.created_at) })),
       };
     }
     case 'get_posts': {
@@ -198,6 +210,12 @@ export function runTool(name, input, ctx) {
         })),
       };
     }
+    case 'get_mail': {
+      const rows = mailbook().filter((m) => m.box === input.box);
+      return { count: rows.length, mail: rows.slice(0, 25).map((m) => ({ business: m.business, from: m.from, to: m.to, subject: m.subject, text: String(m.body || '').slice(0, 300), status: m.status, at: local(m.at) })) };
+    }
+    case 'get_websites':
+      return { websites: listWebsites().slice(0, 60).map((w) => ({ name: w.name, kind: w.kind, state: w.state, address: w.online ? w.url : null, bookings: w.bookings })) };
     case 'list_pending_approvals': {
       const rows = listOutputs({ status: 'draft', limit: 100 });
       return { count: rows.length, items: rows.map((o) => ({ id: o.id, kind: o.kind, from: o.agent, title: o.title, platform: o.platform, task: o.task_id })) };

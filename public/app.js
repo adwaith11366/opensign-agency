@@ -94,6 +94,10 @@
     const b = document.getElementById('n-approvals');
     b.hidden = !drafts.length;
     b.textContent = drafts.length;
+    const ready = (await api('/api/mail')).mail.filter((m) => m.box === 'received').length;
+    const m = document.getElementById('n-mail');
+    m.hidden = !ready;
+    m.textContent = ready;
   }
 
   // ---------- Employees (overview) ----------
@@ -262,7 +266,7 @@
       <div class="panel"><h2>What each employee does with a task</h2>
         <ul class="small" style="line-height:1.7;padding-left:18px">
           <li><b>Mara</b> splits a request into tasks for the right people. Title "Daily brief" sends the email now.</li>
-          <li><b>Andris</b> searches OpenStreetMap for Riga businesses with no website. Name the type, district and number.</li>
+          <li><b>Andris</b> finds Riga businesses that need a website: name the type, district and number. Each one then gets an email, a message and a demo website (add "list only" to skip that).</li>
           <li><b>Elina</b> drafts first-contact messages for new leads, or posts for LinkedIn, Instagram, Facebook.</li>
           <li><b>Janis</b> reads a client's reply pasted into the description, drafts our answer, writes the brief.</li>
           <li><b>Liva</b> makes a brand kit: colours, fonts, two logo concepts.</li>
@@ -316,6 +320,14 @@
       <div class="panel" style="padding:0;overflow:auto;margin-bottom:14px"><table class="list"><thead><tr><th>Employee</th><th>Completed</th><th>Pending</th><th>In progress</th><th>Blocked</th><th>Avg time to finish</th><th>KPIs</th></tr></thead><tbody>
         ${r.employees.map((e) => `<tr><td><b>${esc(e.name)}</b><div class="small muted">${esc(e.title)}</div></td><td>${e.completed}</td><td>${e.pending}</td><td>${e.inProgress}</td><td>${e.blocked}</td><td>${dur(e.avgCompletionMs)}</td><td class="small">${e.kpis.map((k) => `${esc(k.label)}: <b>${k.value}</b>`).join('<br>')}</td></tr>`).join('')}
       </tbody></table></div>
+      <div class="grid g2" style="margin-bottom:14px">
+        <div class="panel" style="padding:0;overflow:auto"><h3 style="padding:14px 14px 4px">Company mail (${r.mail.length})</h3><table class="list"><thead><tr><th>Business</th><th>Subject or text</th><th>Status</th><th>When</th></tr></thead><tbody>
+          ${r.mail.map((m) => `<tr><td><a href="#mail?box=${esc(m.box)}">${esc(m.business)}</a></td><td class="small">${esc((m.subject || m.body || '').slice(0, 90))}</td><td class="small">${esc(m.status)}</td><td class="small">${fmt(m.at)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No mail in this period</td></tr>'}
+        </tbody></table></div>
+        <div class="panel" style="padding:0;overflow:auto"><h3 style="padding:14px 14px 4px">Websites made (${r.websites.length})</h3><table class="list"><thead><tr><th>Name</th><th>State</th><th>Page</th></tr></thead><tbody>
+          ${r.websites.map((w) => `<tr><td><a href="#websites">${esc(w.name)}</a></td><td class="small">${esc(w.state)}</td><td class="small">${link(w.path, 'open')}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No websites in this period</td></tr>'}
+        </tbody></table></div>
+      </div>
       <div class="grid g2">
         <div class="panel" style="padding:0;overflow:auto"><h3 style="padding:14px 14px 4px">Leads found (${r.leads.length})</h3><table class="list"><thead><tr><th>Business</th><th>Category</th><th>Contact</th><th>Source</th><th>Status</th></tr></thead><tbody>
           ${r.leads.map((l) => `<tr><td>${esc(l.name)}<div class="small muted">${esc(l.address || '')}</div></td><td>${esc(l.category)}</td><td class="small">${esc(l.email || l.phone || l.instagram || l.facebook || '-')}</td><td class="small">${esc(l.source)}</td><td>${esc(l.status)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No leads in this period</td></tr>'}
@@ -405,18 +417,99 @@
   }
 
   // ---------- Leads ----------
+  const LEAD_STATUSES = ['New', 'Preparing', 'Draft ready', 'Approved to send', 'Contacted', 'Replied', 'Interested', 'Follow up later', 'Not interested', 'No need found', 'Do not contact', 'Dismissed', 'Won'];
+  const CLOSED = ['Dismissed', 'No need found', 'Not interested', 'Do not contact'];
+  const webUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : u ? 'https://' + u : '');
+  const csvCell = (v) => { const s = String(v ?? ''); return '"' + (/^[=+\-@\t]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"'; };
   async function viewLeads(params) {
     const task = params.get('task') || '';
-    const leads = await api(`/api/leads${task ? `?task=${encodeURIComponent(task)}` : ''}`);
+    let leads = await api(`/api/leads${task ? `?task=${encodeURIComponent(task)}` : ''}`);
+    const state = { q: '', need: '', score: '', category: '', show: 'open' };
+    const uniq = (k) => [...new Set(leads.map((l) => l[k]).filter(Boolean))].sort();
+    const shown = () => leads
+      .filter((l) => (state.show === 'all' ? true : state.show === 'closed' ? CLOSED.includes(l.status) : !CLOSED.includes(l.status)))
+      .filter((l) => (!state.need || (l.need || 'Not checked yet') === state.need) && (!state.score || l.score === state.score) && (!state.category || l.category === state.category))
+      .filter((l) => !state.q || [l.name, l.address, l.email, l.phone, l.category, l.evidence].join(' ').toLowerCase().includes(state.q.toLowerCase()))
+      .sort((a, b) => ['High', 'Medium', 'Low'].indexOf(a.score || 'Low') - ['High', 'Medium', 'Low'].indexOf(b.score || 'Low') || b.id - a.id);
+    const needs = [...new Set(leads.map((l) => l.need || 'Not checked yet'))].sort();
+    const quick = async (title, description) => {
+      const t = await api('/api/tasks', { method: 'POST', body: { agent: 'Andris', title, description, priority: 'High' } });
+      toast(`${t.task_id}: Andris is on it. The list updates when he finishes.`);
+      if (t.title.startsWith('Find ')) { location.hash = `#package?task=${t.task_id}`; return; }
+      const timer = setInterval(async () => {
+        try {
+          const { task: now } = await api(`/api/tasks/${t.task_id}`);
+          if (!['Completed', 'Blocked'].includes(now.status)) return;
+          clearInterval(timer);
+          toast(now.output_summary || now.blocked_reason);
+          if (parseHash().view === 'leads') viewLeads(params);
+        } catch { clearInterval(timer); }
+      }, 5000);
+    };
     $view.innerHTML = `
-      <div class="page-head"><div><h1>Leads</h1><p>${leads.length} businesses found by Andris${task ? ` in ${esc(task)} <a href="#leads">show all</a>` : ''}. Source: OpenStreetMap listings with no website tag; check before contacting.</p></div>
-        <button class="btn primary" onclick="location.hash='#assign?agent=Andris'">Find more</button></div>
-      <div class="panel" style="padding:0;overflow:auto"><table class="list"><thead><tr><th>Business</th><th>Category</th><th>Email</th><th>Phone</th><th>Social</th><th>Missing</th><th>Status</th><th>Found</th></tr></thead><tbody>
-      ${leads.map((l) => `<tr><td><b>${esc(l.name)}</b><div class="small muted">${esc(l.address || '')}</div>${l.lat ? `<a class="small" target="_blank" href="https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lon}#map=18/${l.lat}/${l.lon}">map</a>` : ''}</td>
-        <td>${esc(l.category)}</td><td class="small">${esc(l.email || '-')}</td><td class="small">${esc(l.phone || '-')}</td>
-        <td class="small">${[l.instagram && link(l.instagram.startsWith('http') ? l.instagram : `https://instagram.com/${l.instagram.replace('@', '')}`, 'Instagram'), l.facebook && link(l.facebook.startsWith('http') ? l.facebook : `https://facebook.com/${l.facebook}`, 'Facebook')].filter(Boolean).join(' ') || '-'}</td>
-        <td class="small muted">${esc(l.missing || '')}</td><td>${esc(l.status)}</td><td class="small">${fmt(l.created_at)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No leads yet. Assign Andris a search.</td></tr>'}
-      </tbody></table></div>`;
+      <div class="page-head"><div><h1>Leads</h1><p>Real Riga businesses that seem to need a website or web app${task ? `, found in ${esc(task)} <a href="#leads">show all</a>` : ''}. "No website found" means our checks found none, so click Search before you contact anyone.</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="l-check">Check leads again</button><button class="btn" id="l-csv">Download CSV</button></div></div>
+      <form class="panel toolbar" id="l-find" style="margin-bottom:14px"><b>Find more:</b>
+        <input type="number" id="lf-n" min="1" max="100" value="20" style="width:80px;border:1px solid #cfd6e0;border-radius:8px;padding:8px" aria-label="How many">
+        <input type="text" id="lf-what" placeholder="any kind, or for example: hair salons" style="min-width:230px" aria-label="Kind of business">
+        <select id="lf-where" aria-label="District"><option value="Riga">All Riga</option>${['Old Riga', 'Centrs', 'Agenskalns', 'Teika', 'Purvciems', 'Imanta', 'Mezaparks', 'Kengarags', 'Plavnieki', 'Ziepniekkalns', 'Avoti', 'Grizinkalns', 'Sarkandaugava', 'Tornakalns'].map((d) => `<option>${d}</option>`).join('')}</select>
+        <label style="margin:0;font-weight:400"><input type="checkbox" id="lf-list"> list only</label> <button class="btn primary" type="submit">Find businesses</button></form>
+      <div class="grid g4" style="margin-bottom:14px" id="l-tiles"></div>
+      <div class="toolbar">
+        <input type="text" id="l-q" placeholder="Search" style="min-width:180px">
+        <select id="l-need"><option value="">All needs</option>${needs.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+        <select id="l-score"><option value="">All priorities</option><option>High</option><option>Medium</option></select>
+        <select id="l-category"><option value="">All kinds</option>${uniq('category').map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+        <select id="l-show"><option value="open">Open leads</option><option value="closed">Closed leads</option><option value="all">All leads</option></select>
+        <span class="muted small" id="l-count"></span></div>
+      <div class="panel" style="padding:0;overflow:auto"><table class="list"><thead><tr><th>Business</th><th>What they seem to need</th><th>Priority</th><th>Contact</th><th>Check yourself</th><th>Status</th></tr></thead><tbody id="l-body"></tbody></table></div>`;
+    const draw = () => {
+      const list = shown();
+      const open = leads.filter((l) => !CLOSED.includes(l.status));
+      document.getElementById('l-tiles').innerHTML = [['Open leads', open.length], ['High priority', open.filter((l) => l.score === 'High').length], ['With email', open.filter((l) => l.email).length], ['Not checked yet', open.filter((l) => !l.need).length]].map(([k, v]) => `<div class="panel stat"><div class="v">${v}</div><div class="l">${k}</div></div>`).join('');
+      document.getElementById('l-count').textContent = `${list.length} shown`;
+      document.getElementById('l-body').innerHTML = list.map((l) => {
+        const site = webUrl(l.website);
+        const social = [l.instagram && link(l.instagram.startsWith('http') ? l.instagram : `https://instagram.com/${l.instagram.replace('@', '')}`, 'Instagram'), l.facebook && link(l.facebook.startsWith('http') ? l.facebook : `https://facebook.com/${l.facebook}`, 'Facebook')].filter(Boolean).join(' ');
+        return `<tr><td><b>${esc(l.name)}</b><div class="small muted">${esc(l.category || '')}${l.address ? ' · ' + esc(l.address) : ''}</div></td>
+          <td><b>${esc(l.need || 'Not checked yet')}</b><div class="small muted">${esc(l.evidence || l.missing || '')}</div></td>
+          <td class="p-${esc(l.score || 'Low')}">${esc(l.score || '-')}</td>
+          <td class="small">${[l.email && esc(l.email), l.phone && esc(l.phone), social].filter(Boolean).join('<br>') || '-'}</td>
+          <td class="small">${[site && link(site, 'Website'), link('https://www.google.com/search?q=' + encodeURIComponent(l.name + ' ' + (l.address || 'Riga')), 'Search'), l.lat && link(`https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lon}#map=18/${l.lat}/${l.lon}`, 'Map')].filter(Boolean).join(' · ')}</td>
+          <td><button class="btn small" data-prep="${l.id}" style="margin-bottom:6px">${['New', 'Preparing'].includes(l.status) ? 'Prepare email and demo' : 'Open report'}</button><select data-lead="${l.id}" aria-label="Status of ${esc(l.name)}">${[...new Set([...LEAD_STATUSES, l.status])].map((s) => `<option ${s === l.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td></tr>`;
+      }).join('') || '<tr><td colspan="6" class="empty">Nothing matches. Change the filters, or use "Find businesses" above.</td></tr>';
+      document.querySelectorAll('[data-prep]').forEach((b) => (b.onclick = async () => {
+        const l = leads.find((x) => String(x.id) === b.dataset.prep);
+        try { if (l.status === 'New') await api('/api/packages', { method: 'POST', body: { leads: [l.id] } }); } catch (err) { toast(err.message); }
+        location.hash = `#package?leads=${l.id}`;
+      }));
+      document.querySelectorAll('[data-lead]').forEach((s) => (s.onchange = async () => {
+        try {
+          const saved = await api(`/api/leads/${s.dataset.lead}`, { method: 'PATCH', body: { status: s.value } });
+          leads = leads.map((l) => (l.id === saved.id ? saved : l));
+          toast('Saved');
+          draw();
+        } catch (err) { toast(err.message); }
+      }));
+    };
+    [['q', 'l-q'], ['need', 'l-need'], ['score', 'l-score'], ['category', 'l-category'], ['show', 'l-show']].forEach(([k, id]) => (document.getElementById(id).oninput = (e) => { state[k] = e.target.value; draw(); }));
+    document.getElementById('l-find').onsubmit = (e) => {
+      e.preventDefault();
+      const n = document.getElementById('lf-n').value || 20;
+      const what = document.getElementById('lf-what').value.trim() || 'businesses of any kind';
+      quick(`Find ${n} ${what} in ${document.getElementById('lf-where').value} that need a website or web app`, document.getElementById('lf-list').checked ? 'List only: no emails or demo websites.' : 'Check each one, then prepare an email, a message and a demo website for each.').catch((err) => toast(err.message));
+    };
+    document.getElementById('l-check').onclick = () => quick('Check leads again', 'Check up to 60 leads already in the list.').catch((err) => toast(err.message));
+    document.getElementById('l-csv').onclick = () => {
+      const cols = ['name', 'category', 'address', 'need', 'score', 'evidence', 'website', 'email', 'phone', 'instagram', 'facebook', 'status', 'source', 'created_at'];
+      const csv = '\uFEFF' + [cols.join(','), ...shown().map((l) => cols.map((k) => csvCell(l[k])).join(','))].join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'opensign-ai-leads.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+    draw();
   }
 
   // ---------- Bookings ----------
@@ -439,10 +532,12 @@
   }
 
   // ---------- Approvals ----------
-  const KIND = { outreach: 'Outreach message', post: 'Social post', reply: 'Reply to client', brand_kit: 'Brand kit', site: 'Demo site', chatbot: 'Chatbot', brief: 'Requirements brief', audit: 'Site audit' };
+  const KIND = { message: 'Short message', demo_message: 'Demo email', outreach: 'Outreach message', post: 'Social post', reply: 'Reply to client', brand_kit: 'Brand kit', site: 'Demo site', chatbot: 'Chatbot', brief: 'Requirements brief', audit: 'Site audit' };
   async function viewApprovals(params) {
-    const [drafts, approved] = await Promise.all([api('/api/outputs?status=draft'), api('/api/outputs?status=approved')]);
-    const waiting = approved.filter((o) => o.kind === 'outreach' || o.kind === 'post' || o.kind === 'reply');
+    const [drafts, approved, sys] = await Promise.all([api('/api/outputs?status=draft'), api('/api/outputs?status=approved'), api('/api/system')]);
+    const mail = sys.mail || {};
+    const canMail = mail.configured && typeof mail.live === 'boolean';
+    const waiting = approved.filter((o) => o.kind === 'outreach' || o.kind === 'post' || o.kind === 'reply' || o.kind === 'demo_message' || o.kind === 'message');
     const item = (o, mode) => `<div class="approval" data-o="${o.id}">
       <div class="head"><div><span class="badge s-Queued">${esc(KIND[o.kind] || o.kind)}</span> <b>${esc(o.title)}</b>
         <div class="small muted">From ${esc(o.agent)}${o.platform ? ` · ${esc(o.platform)}` : ''} · ${o.task_id ? `<a href="#" data-task="${esc(o.task_id)}">${esc(o.task_id)}</a>` : ''} · ${fmt(o.created_at)}</div></div>
@@ -450,14 +545,15 @@
       ${o.body ? `<pre class="out">${esc(o.body)}</pre>` : ''}
       <div class="actions">${mode === 'draft'
         ? `<button class="btn good" data-a="approve">Approve</button><button class="btn danger" data-a="reject">Send back</button>${o.body ? `<button class="btn" data-copy>Copy text</button>` : ''}`
-        : `<button class="btn" data-copy>Copy text</button><button class="btn primary" data-a="${o.kind === 'post' ? 'mark_published' : 'mark_sent'}">${o.kind === 'post' ? 'I published it' : 'I sent it'}</button>`}</div>
+        : `${canMail && o.send_to ? `<button class="btn primary" data-send>${mail.live ? `Send to ${esc(o.send_to)}` : 'Send test to me'}</button>` : ''}<button class="btn" data-copy>Copy text</button><button class="btn${canMail && o.send_to ? '' : ' primary'}" data-a="${o.kind === 'post' ? 'mark_published' : 'mark_sent'}">${o.kind === 'post' ? 'I published it' : 'I sent it'}</button>`}</div>
     </div>`;
     $view.innerHTML = `
       <div class="page-head"><div><h1>Approvals</h1><p>Nothing reaches a business owner until you approve it. Approving a brand kit starts the site build; approving a demo site starts the chatbot.</p></div></div>
       <h2 style="margin:6px 0 10px">Waiting for you (${drafts.length})</h2>
       <div class="grid" style="margin-bottom:22px">${drafts.map((o) => item(o, 'draft')).join('') || '<div class="panel empty">Nothing waiting.</div>'}</div>
       <h2 style="margin:6px 0 10px">Approved, not sent yet (${waiting.length})</h2>
-      <p class="muted small" style="margin-top:-4px">Send these yourself from your own email or social account, then mark them here so the reports count them.</p>
+      ${mail.problem ? `<div class="notice">Email sending is off: ${esc(mail.problem)}</div>` : canMail && !mail.live ? '<div class="notice"><b>Test mode:</b> Send delivers to your own inbox, never to the client.</div>' : ''}
+      <p class="muted small" style="margin-top:-4px">${canMail ? `Send works one message at a time: ${mail.sentToday} of ${mail.limit} client emails used today. ` : ''}Social posts and direct messages you send yourself, then mark them here so the reports count them.</p>
       <div class="grid">${waiting.map((o) => item(o, 'approved')).join('') || '<div class="panel empty">Nothing here.</div>'}</div>`;
     $view.querySelectorAll('[data-task]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); openTask(a.dataset.task); }));
     $view.querySelectorAll('.approval').forEach((card) => {
@@ -473,6 +569,16 @@
           loadCounts();
         } catch (err) { toast(err.message); }
       }));
+      const s = card.querySelector('[data-send]');
+      if (s) s.onclick = async () => {
+        if (!confirm(mail.live ? `Send this email to ${o.send_to} now? It can't be undone.` : 'Send a test copy to your own inbox?')) return;
+        s.disabled = true;
+        try {
+          const r = await api(`/api/outputs/${id}/send`, { method: 'POST' });
+          toast(r.test ? 'Test sent to your inbox' : `Sent to ${r.to}`);
+          viewApprovals(params);
+        } catch (err) { toast(err.message); s.disabled = false; }
+      };
       const c = card.querySelector('[data-copy]');
       if (c) c.onclick = () => navigator.clipboard.writeText(o.body || '').then(() => toast('Copied'));
     });
@@ -494,6 +600,7 @@
           <div class="kv">
             <div>AI model</div><div>${sys.ai.available ? `On: ${esc(sys.ai.model)}` : `Off: ${esc(sys.ai.problem)}`}</div>
             <div>Google Sheet</div><div>${sys.ledger.configured ? `Linked${sys.ledger.sheetUrl ? ` · ${link(sys.ledger.sheetUrl, 'open sheet')}` : ''}${sys.ledger.pending ? ` · ${sys.ledger.pending} row(s) waiting` : ''}${sys.ledger.lastError ? `<div class="small" style="color:var(--bad)">${esc(sys.ledger.lastError)}</div>` : ''}` : 'Not linked: add service-account.json (see docs/google-setup.md)'}</div>
+            <div>Client email</div><div>${sys.mail?.problem ? esc(sys.mail.problem) : typeof sys.mail?.live === 'boolean' ? `${sys.mail.live ? 'LIVE: messages go to clients' : 'Test mode: messages go to you'} · ${sys.mail.sentToday} of ${sys.mail.limit} sent today` : 'Not set up'}</div>
             <div>Daily email</div><div>${sys.email.configured ? `On, every day at ${esc(sys.briefTime)} (${esc(sys.timezone)})` : 'Off: set GMAIL_USER and GMAIL_APP_PASSWORD in .env'}<br><span class="small muted">Last sent: ${esc(sys.email.lastBriefDay || 'never')}</span></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/api/brief/preview" target="_blank">Preview today's brief</a><button class="btn primary" id="send">Send brief now</button></div>
@@ -514,13 +621,13 @@
   }
 
   // ---------- router ----------
-  const VIEWS = { overview: viewOverview, board: viewBoard, assign: viewAssign, reports: viewReports, chat: viewChat, leads: viewLeads, bookings: viewBookings, approvals: viewApprovals, settings: viewSettings };
+  const VIEWS = { ...window.agencyPages({ $view, $modal, api, esc, fmt, badge, link, toast, live, parseHash, openTask, loadCounts }), overview: viewOverview, board: viewBoard, assign: viewAssign, reports: viewReports, chat: viewChat, leads: viewLeads, bookings: viewBookings, approvals: viewApprovals, settings: viewSettings };
   async function route() {
     clearInterval(refreshTimer);
     destroyCharts();
     $modal.innerHTML = '';
     const { view, params } = parseHash();
-    document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === view));
+    document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === (view === 'package' ? 'leads' : view)));
     try {
       await (VIEWS[view] || viewOverview)(params);
     } catch (err) {

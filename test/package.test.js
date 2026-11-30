@@ -1,0 +1,195 @@
+// One search -> email, message and demo website per business; the Boss's edits; mail list, sheet rows and brief.
+process.env.DATABASE_PATH = ':memory:';
+process.env.LEDGER_SYNC = 'off';
+process.env.AI_PROVIDER = 'groq';
+process.env.GROQ_API_KEY = 'test-only';
+process.env.DATA_DIR = './out/test-package';
+process.env.OVERPASS_URL = 'https://overpass.invalid/api';
+process.env.PUBLIC_URL = 'https://agency.example';
+process.env.MAIL_WEBHOOK_URL = 'https://mail.invalid/exec';
+process.env.MAIL_WEBHOOK_SECRET = 'test-only-secret-0123456789';
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const { parseHours, hoursLines } = await import('../src/employees/facts.js');
+const { finishText } = await import('../src/employees/prospects.js');
+const { runAndris } = await import('../src/employees/andris.js');
+const { runElina } = await import('../src/employees/elina.js');
+const { runArturs } = await import('../src/employees/arturs.js');
+const { runJanis } = await import('../src/employees/janis.js');
+const { createTask, listTasks, getTask } = await import('../src/workflow/tasks.js');
+const { decide } = await import('../src/workflow/approvals.js');
+const { sendOutput, collectReplies } = await import('../src/workflow/mailbox.js');
+const { packageReport } = await import('../src/workflow/packages.js');
+const { listWebsites, editWebsite } = await import('../src/workflow/websites.js');
+const { mailbook } = await import('../src/workflow/mailbook.js');
+const { tabRows, MAIL_TAB, SITES_TAB } = await import('../src/ledger/tabs.js');
+const { buildBriefFromDb } = await import('../src/reports/brief-service.js');
+const { SITES_DIR } = await import('../src/employees/common.js');
+const { getLead, listOutputs, getOutput } = await import('../src/db/records.js');
+
+test('opening hours become days and bookable times, odd forms do not', () => {
+  const w = parseHours('Mo-Fr 08:00-20:00; Sa,Su 10:00-18:00; PH off');
+  assert.deepEqual(w[1], [['08:00', '20:00']]);
+  assert.deepEqual(w[0], [['10:00', '18:00']]);
+  assert.deepEqual(parseHours('Mo-Fr 08:00-12:00,13:00-17:00, Sa 9:00-12:00')[6], [['09:00', '12:00']]);
+  assert.deepEqual(parseHours('Fr-Mo 10:00-12:00').map((d) => d.length), [1, 1, 0, 0, 0, 1, 1]);
+  assert.equal(hoursLines(parseHours('Tu-Su 10:00-18:00'))[0], 'Monday: Closed');
+  assert.equal(parseHours('sunrise-sunset'), null);
+  assert.equal(parseHours('Mo-Fr 08:00+'), null);
+  assert.equal(parseHours('Mo-Fr 99:00-20:00'), null);
+  assert.equal(parseHours(''), null);
+});
+
+test('the demo link appears once and the opt-out is always there', () => {
+  const t = finishText('See {{DEMO_LINK}} or DEMO_LINK', 'https://x.lv/a');
+  assert.equal(t.split('https://x.lv/a').length, 2);
+  assert.match(t, /no thanks/);
+  assert.match(finishText('Hello', 'https://x.lv/a'), /https:\/\/x\.lv\/a/);
+});
+
+const elements = [
+  { type: 'node', id: 1, lat: 56.95, lon: 24.1, tags: { amenity: 'cafe', name: 'Solo Test', phone: '+371 20000001', email: 'hi@gmail.com', 'addr:street': 'Testa iela', 'addr:housenumber': '1', opening_hours: 'Mo-Fr 08:00-20:00' } },
+  { type: 'node', id: 2, lat: 56.95, lon: 24.1, tags: { amenity: 'cafe', name: 'Duo Test', phone: '+371 20000002' } },
+];
+let lazy = true; // the AI's first website answer is full of placeholders
+let sentMail = [];
+let replies = [];
+let janis = null;
+function net(t) {
+  t.mock.method(globalThis, 'fetch', async (url, o) => {
+    const u = String(url);
+    if (u.includes('overpass.invalid')) return new Response(JSON.stringify({ elements }));
+    if (u.includes('api.openstreetmap.org')) return new Response(JSON.stringify({ elements: [elements.find((e) => u.endsWith(`/${e.id}.json`))] }));
+    if (u.includes('mail.invalid')) {
+      const b = JSON.parse(o.body);
+      if (b.action === 'replies') return new Response(JSON.stringify({ ok: true, replies }));
+      sentMail.push(b);
+      return new Response(JSON.stringify({ ok: true, to: b.to, test: false, threadId: 'th1', messageId: 'ms1' }));
+    }
+    if (!u.includes('groq.com')) throw new Error('offline');
+    const b = JSON.parse(o.body);
+    const props = b.response_format.json_schema.schema.properties;
+    const ids = [...b.messages[1].content.matchAll(/lead_id (\d+)/g)].map((m) => Number(m[1]));
+    const words = lazy && props.sites ? '[Tagline]' : 'Coffee <b>here</b>';
+    if (props.sites) lazy = false;
+    const answer = props.categories ? { categories: ['cafe'], district: 'Riga', count: 10 }
+      : props.sites ? { sites: ids.map((id) => ({ lead_id: id, tagline: words, about: 'A cafe.', items: [{ name: 'Coffee', description: 'Example' }] })) }
+        : props.items?.items?.properties?.email ? { items: ids.map((id) => ({ lead_id: id, subject: 'A demo for you', email: 'Hello, see DEMO_LINK', message: 'Hi DEMO_LINK' })) }
+          : props.intent ? janis : {};
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) } }] }));
+  });
+}
+let search;
+const pack = () => packageReport({ taskId: search.task_id });
+const solo = () => pack().find((p) => p.lead.name === 'Solo Test');
+
+test('a search queues the writing and the building, and each business gets its package', async (t) => {
+  net(t);
+  search = createTask({ title: 'Find 10 cafes', agent: 'Andris' });
+  await runAndris(search);
+  const kids = listTasks({ parent: search.task_id });
+  assert.deepEqual(kids.map((k) => k.agent).sort(), ['Arturs', 'Elina']);
+  for (const k of kids) await (k.agent === 'Elina' ? runElina(k) : runArturs(k));
+  const p = solo();
+  assert.equal(p.email.status, 'draft');
+  assert.match(p.email.body, new RegExp(`https://agency.example/sites/${p.site.client_slug}/`));
+  assert.equal(pack().find((x) => x.lead.name === 'Duo Test').email, null);
+  assert.ok(pack().every((x) => x.message && x.site));
+  const html = readFileSync(join(SITES_DIR, p.site.client_slug, p.site.path.split('/').pop()), 'utf8');
+  assert.match(html, /not the official website of Solo Test/);
+  assert.match(html, /Monday: 08:00-20:00/);
+  assert.match(html, /os-time/);
+  assert.ok(!html.includes('<b>here</b>'));
+  // Running the same task again makes nothing twice.
+  const before = listOutputs({ limit: 1000 }).length;
+  for (const k of kids) await (k.agent === 'Elina' ? runElina(k) : runArturs(k));
+  assert.equal(listOutputs({ limit: 1000 }).length, before);
+});
+
+test('"list only" prepares nothing', async (t) => {
+  net(t);
+  elements.push({ type: 'node', id: 3, lat: 56.9, lon: 24.1, tags: { amenity: 'cafe', name: 'Trio Test', phone: '+371 20000003' } });
+  const s = createTask({ title: 'Find 10 cafes, list only', agent: 'Andris' });
+  await runAndris(s);
+  assert.equal(listTasks({ parent: s.task_id }).length, 0);
+});
+
+test('the email waits for its website, and approving a found demo starts no chatbot', async (t) => {
+  net(t);
+  const p = solo();
+  decide(p.email.id, 'approve');
+  await assert.rejects(sendOutput(p.email.id), /Approve its demo website first/);
+  const kept = getOutput(p.site.id).path;
+  assert.match(kept, /draft-/);
+  assert.equal(decide(p.site.id, 'approve').created, null);
+  assert.equal(existsSync(join(SITES_DIR, p.site.client_slug, 'index.html')), true);
+  await sendOutput(p.email.id);
+  assert.equal(sentMail.length, 1);
+  assert.equal(sentMail[0].to, 'hi@gmail.com');
+  assert.equal(mailbook().find((m) => m.output_id === p.email.id).status, 'Sent');
+});
+
+test('the Boss can edit a website, and the live page changes', () => {
+  const w = listWebsites().find((x) => x.name === 'Solo Test');
+  assert.equal(w.state, 'Online');
+  editWebsite(w.id, { business_name: 'Solo <Renamed>', items: [{ name: 'Cake', description: 'x', price: '3 EUR' }], hours: ['Every day 9-17'], theme: { main: '#112233', dark: 'bad' } });
+  const html = readFileSync(join(SITES_DIR, w.slug, 'index.html'), 'utf8');
+  assert.match(html, /Solo &lt;Renamed&gt;/);
+  assert.match(html, /3 EUR/);
+  assert.match(html, /#112233/);
+  assert.ok(!html.includes('os-time'));
+  assert.equal(listWebsites().find((x) => x.id === w.id).name, 'Solo <Renamed>');
+  assert.throws(() => editWebsite(w.id, { items: [] }), /at least one/);
+});
+
+test('a reply is in the mail list, the sheet and the brief; a yes gets every question', async (t) => {
+  net(t);
+  replies = [{ messageId: 'r1', threadId: 'th1', from: 'Owner <hi@gmail.com>', at: new Date().toISOString(), text: 'Yes, tell me more <img src=x>' }];
+  assert.equal(await collectReplies(), 1);
+  const got = mailbook().filter((m) => m.box === 'received');
+  assert.equal(got.length, 1);
+  assert.equal(got[0].business, 'Solo Test');
+  const rows = tabRows();
+  assert.ok(rows[MAIL_TAB].some((r) => r[0] === 'Received' && r[7].startsWith('Yes, tell me more')));
+  assert.ok(rows[MAIL_TAB].some((r) => r[0] === 'Sent' && r[4] === 'hi@gmail.com'));
+  assert.ok(rows[SITES_TAB].some((r) => r[0] === 'Solo <Renamed>' && r[2] === 'Online'));
+  const brief = buildBriefFromDb();
+  assert.match(brief.html, /Client replies, last 24 hours \(1\)/);
+  assert.match(brief.html, /Yes, tell me more &lt;img/);
+  assert.match(brief.text, /EMAILS SENT, LAST 24 HOURS \(1\)/);
+  janis = { business_name: '', lead_id: 0, intent: 'yes', summary: 's', reply_subject: 'Re', reply_body: 'Thank you for your answer. The questions below will help us build it.', requested_changes: '', requirements: { business_type: '', wants: [], pages: [], booking: '', opening_hours: '', items: [], address: '', phone: '', languages: [], content_available: '', budget: '', deadline: '', notes: '' }, missing_info: [] };
+  const task = listTasks({ q: 'Reply from Solo' })[0];
+  await runJanis(getTask(task.task_id));
+  const answer = listOutputs({ kind: 'reply' })[0];
+  assert.match(answer.body, /1\. What should the website do/);
+  assert.match(answer.body, /13\. /);
+  assert.equal(answer.client_slug, solo().site.client_slug);
+});
+
+test('any task about businesses starts the workflow, whoever gets it; other work does not', async () => {
+  const { takeIntoWorkflow } = await import('../src/workflow/intake.js');
+  const go = (agent, title, extra = {}) => takeIntoWorkflow(createTask({ agent, title, ...extra }));
+  for (const [agent, title] of [['Mara', 'Find 10 cafes'], ['Elina', 'Write emails to 5 hair salons in Teika'], ['Arturs', 'Make websites for 8 dentists'], ['Janis', 'Get me 3 restaurants']]) {
+    const t = createTask({ agent, title });
+    assert.match(takeIntoWorkflow(t).summary, /Started the workflow/, title);
+    takeIntoWorkflow(t); // Retry starts no second search
+    assert.deepEqual(listTasks({ parent: t.task_id }).map((x) => [x.agent, x.title]), [['Andris', title]]);
+  }
+  assert.match(go('Arturs', 'Build a website for Trio Test').summary, /Preparing .* Trio Test/);
+  for (const [agent, title] of [['Elina', 'Write 3 LinkedIn posts about cafes'], ['Oskars', 'Check 5 cafe websites'], ['Mara', 'Find 10 cafes and write 3 LinkedIn posts'], ['Liva', 'Brand kit for a cafe'], ['Andris', 'Find 10 cafes'], ['Mara', 'Daily brief']]) assert.equal(go(agent, title), null, title);
+  assert.equal(go('Elina', 'Find 10 cafes', { parentTaskId: 'OS-0001' }), null);
+  assert.equal(go('Elina', 'Find 10 cafes', { assignedBy: 'Mara' }), null);
+});
+
+test('"no thanks" takes the demo offline', async (t) => {
+  net(t);
+  replies.push({ messageId: 'r2', threadId: 'th1', from: 'hi@gmail.com', at: new Date().toISOString(), text: 'No thanks' });
+  await collectReplies();
+  const w = listWebsites().find((x) => x.name === 'Solo <Renamed>');
+  assert.equal(getLead(w.lead_id).status, 'Do not contact');
+  assert.equal(w.online, false);
+});

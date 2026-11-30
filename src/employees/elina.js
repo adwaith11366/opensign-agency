@@ -6,6 +6,8 @@ import { arr, generateJson, obj, str } from '../ai/index.js';
 import { db } from '../db/index.js';
 import { addOutput, updateLead } from '../db/records.js';
 import { BlockedError } from '../workflow/errors.js';
+import { isWritingBatch, writeForLeads } from './prospects.js';
+import { redoOf, reviseMessage } from './revise.js';
 import { AGENCY_CONTEXT, bossName, bossTone, numberIn, outreachLanguage, requireAi } from './common.js';
 
 const POST_WORDS = /\bposts?\b|linkedin|caption|social media|instagram post|facebook post|newsletter|blog/i;
@@ -53,14 +55,14 @@ async function writeOutreach(task) {
   }
   const tone = bossTone();
   const leadList = leads
-    .map((l) => `- lead_id ${l.id}: ${l.name} (${l.category}, ${l.address || 'Riga'}); channel: ${channelFor(l)}; missing: ${l.missing}`)
+    .map((l) => `- lead_id ${l.id}: ${l.name} (${l.category}, ${l.address || 'Riga'}); channel: ${channelFor(l)}; need: ${l.missing}`)
     .join('\n');
 
   const out = await generateJson({
     system: `You are Elina, outreach writer at OpenSign AI.\n${AGENCY_CONTEXT}\nRules for every message:
 - Short (under 120 words), personal, specific to the business; no hard sell.
 - Say plainly where we found them (their listing on OpenStreetMap / public maps).
-- Say we couldn't find a website listed for them. Never state that they have no website: they may have one we didn't find.
+- Use only the need given for that business. "No website found" or "Only a social page": say we couldn't find a website listed; never state that they have none. "Website does not open": say we had trouble opening it. "Website needs work" or "No online booking found": mention the one finding kindly, as something we noticed. Never criticise their business.
 - Offer one concrete thing: a free demo landing page with a booking form.
 - Ask one easy question they can answer with yes or no.
 - End with a one-line opt-out ("Reply 'no thanks' and we won't write again").
@@ -97,6 +99,9 @@ async function writeOutreach(task) {
 
 export async function runElina(task) {
   requireAi('Elina');
+  const original = redoOf(task);
+  if (original) return reviseMessage(task, original, 'Elina');
+  if (isWritingBatch(task)) return writeForLeads(task);
   const text = `${task.title}\n${task.description || ''}`;
   return POST_WORDS.test(text) ? writePosts(task) : writeOutreach(task);
 }

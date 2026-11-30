@@ -1,9 +1,14 @@
-// Andris, Lead Scout: finds Riga businesses with no website listed, using OpenStreetMap (free, no key).
+// Andris, Lead Scout: finds real Riga businesses on OpenStreetMap (free, no key) and keeps those with a need
+// he can show evidence for: no website found, only a social page, a broken or weak website, no online booking.
 // The AI model (when available) reads the task to pick categories, district and count; otherwise keywords do.
 
 import { aiAvailable, arr, generateJson, obj, str } from '../ai/index.js';
-import { upsertLead } from '../db/records.js';
+import { db, nowIso } from '../db/index.js';
+import { updateLead, upsertLead } from '../db/records.js';
+import { assess, pool } from './sitecheck.js';
 import { BlockedError } from '../workflow/errors.js';
+import { startPackages } from '../workflow/packages.js';
+import { usefulTags } from './facts.js';
 import { numberIn } from './common.js';
 
 // Public Overpass (OpenStreetMap query) servers, tried in order until one answers.
@@ -28,7 +33,7 @@ async function queryOverpass(query) {
           'User-Agent': 'OpenSignStudio-LeadScout/0.1',
         },
         body: 'data=' + encodeURIComponent(query),
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(60000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
@@ -54,6 +59,19 @@ export const CATEGORIES = {
   clothes: ['shop', 'clothes'],
   gift: ['shop', 'gift'],
   dentist: ['amenity', 'dentist'],
+  bicycle: ['shop', 'bicycle'],
+  car_repair: ['shop', 'car_repair'],
+  shoes: ['shop', 'shoes'],
+  jewelry: ['shop', 'jewelry'],
+  optician: ['shop', 'optician'],
+  massage: ['shop', 'massage'],
+  tattoo: ['shop', 'tattoo'],
+  pet: ['shop', 'pet'],
+  veterinary: ['amenity', 'veterinary'],
+  guest_house: ['tourism', 'guest_house'],
+  fitness: ['leisure', 'fitness_centre'],
+  furniture: ['shop', 'furniture'],
+  tailor: ['shop', 'tailor'],
 };
 
 const KEYWORDS = [
@@ -68,6 +86,19 @@ const KEYWORDS = [
   [/cloth|fashion|boutique/i, ['clothes']],
   [/gift|souvenir/i, ['gift']],
   [/dent/i, ['dentist']],
+  [/bicycle|bike|velo/i, ['bicycle']],
+  [/car repair|garage|auto ?service|autoserv/i, ['car_repair']],
+  [/shoe/i, ['shoes']],
+  [/jewel|juvel/i, ['jewelry']],
+  [/optic|glasses/i, ['optician']],
+  [/massage|masāž/i, ['massage']],
+  [/tattoo/i, ['tattoo']],
+  [/\bpets?\b|zoo/i, ['pet']],
+  [/\bvet/i, ['veterinary']],
+  [/guest ?house|hotel|hostel/i, ['guest_house']],
+  [/gym|fitness|sport/i, ['fitness']],
+  [/furnitur|mēbe/i, ['furniture']],
+  [/tailor|sewing|šūš/i, ['tailor']],
 ];
 
 // Approximate centres of Riga neighbourhoods; searches use a radius around them.
@@ -105,12 +136,14 @@ const DISTRICT_WORDS = [
 ];
 const RIGA_BBOX = '56.85,23.93,57.09,24.33';
 
+export const namesBusinessKind = (text) => KEYWORDS.some(([re]) => re.test(text));
+
 function planFromKeywords(text) {
   const cats = new Set();
   for (const [re, list] of KEYWORDS) if (re.test(text)) list.forEach((c) => cats.add(c));
   const district = DISTRICT_WORDS.find(([re]) => re.test(text))?.[1] ?? null;
   return {
-    categories: cats.size ? [...cats] : ['cafe', 'restaurant', 'bakery', 'hairdresser', 'beauty', 'florist'],
+    categories: cats.size ? [...cats] : Object.keys(CATEGORIES),
     district,
     count: numberIn(text, 20, 100),
   };
@@ -119,7 +152,7 @@ function planFromKeywords(text) {
 async function planFromClaude(text) {
   const plan = await generateJson({
     system: 'You turn a lead-search request into search parameters. Use only the listed values.',
-    prompt: `Request: """${text}"""\nCategories you may use: ${Object.keys(CATEGORIES).join(', ')}.\nDistricts you may use (or "Riga" for the whole city): ${Object.keys(DISTRICTS).join(', ')}.\nIf no number is given, use 20. Maximum 100.`,
+    prompt: `Request: """${text}"""\nCategories you may use: ${Object.keys(CATEGORIES).join(', ')}.\nDistricts you may use (or "Riga" for the whole city): ${Object.keys(DISTRICTS).join(', ')}.\nIf the request does not name a kind of business, return every category. If no number is given, use 20. Maximum 100.`,
     schema: obj({
       categories: arr({ type: 'string', enum: Object.keys(CATEGORIES) }),
       district: { type: 'string', enum: ['Riga', ...Object.keys(DISTRICTS)] },
@@ -139,10 +172,10 @@ function buildQuery({ categories, district }) {
   const where = district ? `(around:1500,${DISTRICTS[district].join(',')})` : `(${RIGA_BBOX})`;
   const lines = categories.map((c) => {
     const [k, v] = CATEGORIES[c];
-    // No website tag of any kind, has a name, and is not a chain (chains carry a brand tag).
-    return `nwr["${k}"="${v}"]["name"][!"website"][!"contact:website"][!"url"][!"brand"]${where};`;
+    // Has a name and is not a chain (chains carry a brand tag). Websites are checked afterwards.
+    return `nwr["${k}"="${v}"]["name"][!"brand"]${where};`;
   });
-  return `[out:json][timeout:60];(${lines.join('')});out center tags 400;`;
+  return `[out:json][timeout:60];(${lines.join('')});out center tags 3000;`;
 }
 
 function categoryOf(tags) {
@@ -184,7 +217,7 @@ async function queryNominatim(plan) {
       if (p.address?.road) tags['addr:street'] = p.address.road;
       if (p.address?.house_number) tags['addr:housenumber'] = p.address.house_number;
       if (p.address?.suburb) tags['addr:suburb'] = p.address.suburb;
-      if (tags.website || tags['contact:website'] || tags.url || tags.brand) continue;
+      if (tags.brand) continue;
       out.push({ type: p.osm_type, id: p.osm_id, lat: Number(p.lat), lon: Number(p.lon), tags });
     }
     await new Promise((r) => setTimeout(r, 1100));
@@ -202,9 +235,6 @@ function toLead(el, taskId) {
   const email = t.email || t['contact:email'] || null;
   const instagram = t['contact:instagram'] || null;
   const facebook = t['contact:facebook'] || null;
-  const missing = ['website (none listed on OpenStreetMap; check before contacting)'];
-  if (!t.opening_hours) missing.push('opening hours online');
-  missing.push('online booking');
   return {
     name: t.name,
     category: categoryOf(t),
@@ -214,18 +244,22 @@ function toLead(el, taskId) {
     email,
     instagram,
     facebook,
+    website: t.website || t['contact:website'] || t.url || null,
+    hours: t.opening_hours || null,
+    details: JSON.stringify(usefulTags(t)),
     lat,
     lon,
     source: 'OpenStreetMap',
     source_ref: `osm:${el.type}/${el.id}`,
-    missing: missing.join('; '),
     found_by_task: taskId,
   };
 }
 
 export async function runAndris(task) {
   const text = `${task.title}\n${task.description || ''}`;
-  const plan = aiAvailable() ? await planFromClaude(text) : planFromKeywords(text);
+  if (/\b(re-?check|check|verify)\b.*\bleads?\b/i.test(task.title)) return recheckLeads(task);
+  // The AI plan is a convenience: if it fails, the keywords in the task still work.
+  const plan = aiAvailable() ? await planFromClaude(text).catch(() => planFromKeywords(text)) : planFromKeywords(text);
 
   let elements;
   let via = 'Overpass';
@@ -241,29 +275,74 @@ export async function runAndris(task) {
     }
   }
 
-  // Qualified = has at least one way to contact them.
-  const candidates = elements
-    .map((el) => toLead(el, task.task_id))
-    .filter((l) => l.name && (l.phone || l.email || l.instagram || l.facebook));
-  // Leads with an email first: they are the easiest to reach.
-  candidates.sort((a, b) => Number(Boolean(b.email)) - Number(Boolean(a.email)));
+  // Qualified = new to us, independent (the same name 3 or more times is a chain), and with a way to contact them.
+  const known = new Set(db.prepare('SELECT source_ref FROM leads').all().map((r) => r.source_ref));
+  const all = elements.map((el) => toLead(el, task.task_id)).filter((l) => l.name);
+  const times = new Map();
+  for (const l of all) times.set(l.name.toLowerCase(), (times.get(l.name.toLowerCase()) || 0) + 1);
+  const seen = new Set();
+  const fresh = all.filter((l) => {
+    const key = `${l.name}|${l.address}`.toLowerCase();
+    if (known.has(l.source_ref) || seen.has(key) || times.get(l.name.toLowerCase()) >= 3) return false;
+    seen.add(key);
+    return l.phone || l.email || l.instagram || l.facebook;
+  });
+  // Leads with an email first, then alternate businesses without and with a website so both kinds are found.
+  fresh.sort((a, b) => Number(Boolean(b.email)) - Number(Boolean(a.email)));
+  const none = fresh.filter((l) => !l.website);
+  const some = fresh.filter((l) => l.website);
+  const queue = [];
+  for (let k = 0; k < Math.max(none.length, some.length); k++) queue.push(...[none[k], some[k]].filter(Boolean));
 
+  const byNeed = {};
+  const saved = [];
   let created = 0;
+  let checked = 0;
   let withEmail = 0;
-  let duplicates = 0;
-  for (const c of candidates) {
-    if (created >= plan.count) break;
-    const { created: isNew } = upsertLead(c);
-    if (isNew) {
+  await pool(queue.slice(0, 250), 6, async (l) => {
+    if (created >= plan.count) return 'stop';
+    const a = await assess(l);
+    checked++;
+    if (!a.need || created >= plan.count) return undefined;
+    const put = upsertLead({ ...l, ...a, missing: `${a.need}. ${a.evidence}` });
+    if (put.created) {
+      saved.push(put.lead);
       created++;
-      if (c.email) withEmail++;
-    } else duplicates++;
-  }
+      if (l.email) withEmail++;
+      byNeed[a.need] = (byNeed[a.need] || 0) + 1;
+    }
+    return undefined;
+  });
 
   const where = plan.district || 'Riga';
-  const summary =
-    created === 0
-      ? `No new leads in ${where} for ${plan.categories.join(', ')} (${candidates.length} matches were already in the list or had no contact details). Source: OpenStreetMap via ${via}.`
-      : `Found ${created} new leads in ${where} (${withEmail} with email) for ${plan.categories.join(', ')}. ${duplicates} already known. Source: OpenStreetMap via ${via}.`;
-  return { summary, outputLink: `/app#leads?task=${task.task_id}` };
+  const kinds = Object.entries(byNeed).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(', ');
+  // Unless the Boss only wants a list, each business gets an email, a message and a demo website.
+  const next = aiAvailable() && !/\b(list only|only (a |the )?list|leads only|only leads)\b/i.test(text) ? startPackages(saved, { parentTask: task }) : [];
+  const then = next.length ? ` Elina is writing the emails and messages (${next[1].task_id}) and Arturs is building the demo websites (${next[0].task_id}).` : '';
+  const summary = created
+    ? `Found ${created} real businesses in ${where} that seem to need our help (${withEmail} with email): ${kinds}. Checked ${checked}. Source: OpenStreetMap via ${via}.${then}`
+    : `No new businesses with a clear need in ${where} (checked ${checked}; ${all.length} listed). Try another kind of business or district. Source: OpenStreetMap via ${via}.`;
+  return { summary, outputLink: `/app#package?task=${task.task_id}` };
+}
+
+/** Check leads already in the list again: those never checked first, then the oldest checks. */
+async function recheckLeads(task) {
+  const leads = db.prepare("SELECT * FROM leads WHERE status NOT IN ('Dismissed','Do not contact') ORDER BY checked_at IS NOT NULL, checked_at LIMIT 60").all();
+  if (!leads.length) throw new BlockedError('There are no leads to check yet. Assign a search first.');
+  let solved = 0;
+  await pool(leads, 6, async (l) => {
+    const a = await assess(l);
+    const gone = !a.need && ['New', 'Draft ready'].includes(l.status);
+    if (!a.need) solved++;
+    updateLead(l.id, {
+      need: a.need || 'No clear need',
+      score: a.score,
+      evidence: a.evidence,
+      missing: a.need ? `${a.need}. ${a.evidence}` : a.evidence,
+      checked_at: nowIso(),
+      ...(a.website && !l.website ? { website: a.website } : {}),
+      ...(gone ? { status: 'No need found' } : {}),
+    });
+  });
+  return { summary: `Checked ${leads.length} leads again: ${leads.length - solved} still seem to need help, ${solved} have no clear need.`, outputLink: `/app#leads` };
 }

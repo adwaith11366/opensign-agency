@@ -4,10 +4,16 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
-import { addBooking, getChatHistory, listBookings, listLeads, listOutputs } from '../db/records.js';
+import { addBooking, editOutput, getChatHistory, getOutput, getLead, listBookings, listLeads, listOutputs, updateLead } from '../db/records.js';
 import { TaskError, countByStatus, createTask, editTask, getTask, getTaskEvents, listTasks, setStatus } from '../workflow/tasks.js';
 import { runningTasks } from '../workflow/worker.js';
 import { ApprovalError, decide } from '../workflow/approvals.js';
+import { MailError, SENDABLE, mailStatus, collectReplies, recipientFor, refreshMailStatus, sendOutput } from '../workflow/mailbox.js';
+import { packageReport, startPackages } from '../workflow/packages.js';
+import { WebsiteError, dropDemos, editWebsite, listWebsites, putOnline, takeOffline } from '../workflow/websites.js';
+import { mailbook } from '../workflow/mailbook.js';
+import { MAIL_TAB, SITES_TAB, syncTabs, tabsProblem } from '../ledger/tabs.js';
+import { LEDGER_TAB } from '../ledger/schema.js';
 import { agencyReport, reportCsv, rangeFor } from '../reports/agency.js';
 import { buildBriefFromDb, emailConfigured, sendDailyBrief } from '../reports/brief-service.js';
 import { chat } from '../chat/assistant.js';
@@ -20,6 +26,13 @@ import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
 
 const PUBLIC_DIR = resolve('public');
+export const LEAD_STATUSES = ['New', 'Preparing', 'Draft ready', 'Approved to send', 'Contacted', 'Replied', 'Interested', 'Follow up later', 'Not interested', 'No need found', 'Do not contact', 'Dismissed', 'Won'];
+
+function withRecipient(o) {
+  if (!SENDABLE.includes(o.kind)) return o;
+  const { to, why } = recipientFor(o);
+  return { ...o, send_to: to, send_problem: why };
+}
 
 export function createApp() {
   const app = express();
@@ -40,7 +53,7 @@ export function createApp() {
     try {
       await fn(req, res);
     } catch (err) {
-      const status = err instanceof TaskError || err instanceof ApprovalError ? 400 : 500;
+      const status = err instanceof TaskError || err instanceof ApprovalError || err instanceof MailError || err instanceof WebsiteError ? 400 : 500;
       if (status === 500) console.error(err);
       res.status(status).json({ error: err.message });
     }
@@ -72,7 +85,7 @@ export function createApp() {
     const slug = req.path.split('/')[1] || '';
     if (!/^[a-z0-9-]+$/.test(slug) || /\.json$/i.test(req.path)) return res.status(404).send('Not found');
     const approved = db.prepare("SELECT 1 FROM outputs WHERE kind = 'site' AND client_slug = ? AND status IN ('approved','published') LIMIT 1").get(slug);
-    if (!approved && !sessionUser(req)) return res.status(404).send('Not found');
+    if ((!approved || /\/draft-[^/]*\.html$/i.test(decodeURIComponent(req.path))) && !sessionUser(req)) return res.status(404).send('Not found');
     res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups');
     next();
   }, express.static(resolve(SITES_DIR), { index: 'index.html', dotfiles: 'deny' }));
@@ -124,6 +137,7 @@ export function createApp() {
       ai: { available: aiAvailable(), model: MODEL, provider: PROVIDER, problem: aiProblem() },
       ledger: await ledgerStatus(),
       email: { configured: emailConfigured(), lastBriefDay: getSetting('last_brief_day') },
+      mail: mailStatus(),
       briefTime: process.env.BRIEF_TIME || '08:00',
       timezone: process.env.AGENCY_TIMEZONE || 'Europe/Riga',
     });
@@ -178,9 +192,84 @@ export function createApp() {
   }));
   app.post('/api/tasks/:id/retry', wrap((req, res) => res.json(setStatus(req.params.id, 'Queued', { actor: 'Boss', note: 'Retry' }))));
 
-  app.get('/api/leads', wrap((req, res) => res.json(listLeads({ status: req.query.status, q: req.query.q, limit: Number(req.query.limit) || 500 }).filter((l) => !req.query.task || l.found_by_task === req.query.task))));
+  app.get('/api/leads', wrap((req, res) => res.json(listLeads({ status: req.query.status, q: req.query.q, limit: Number(req.query.limit) || 2000 }).filter((l) => !req.query.task || l.found_by_task === req.query.task))));
+  app.patch('/api/leads/:id', wrap((req, res) => {
+    const id = Number(req.params.id);
+    if (!getLead(id)) return res.status(404).json({ error: 'Not found' });
+    const { status, notes } = req.body || {};
+    if (status !== undefined && !LEAD_STATUSES.includes(status)) return res.status(400).json({ error: 'Unknown status' });
+    if (status === 'Do not contact' || status === 'Not interested') dropDemos(id);
+    res.json(updateLead(id, { ...(status !== undefined ? { status } : {}), ...(notes !== undefined ? { notes: String(notes).slice(0, 1000) } : {}) }));
+  }));
 
-  app.get('/api/outputs', wrap((req, res) => res.json(listOutputs({ kind: req.query.kind, status: req.query.status, agent: req.query.agent, task_id: req.query.task }))));
+  app.get('/api/outputs', wrap((req, res) => res.json(listOutputs({ kind: req.query.kind, status: req.query.status, agent: req.query.agent, task_id: req.query.task }).map(withRecipient))));
+  // The Boss edits a message before it goes out.
+  app.patch('/api/outputs/:id', wrap((req, res) => {
+    const o = getOutput(Number(req.params.id));
+    if (!o) return res.status(404).json({ error: 'Not found' });
+    if (![...SENDABLE, 'message', 'post'].includes(o.kind)) return res.status(400).json({ error: 'Only messages and posts can be edited here' });
+    if (!['draft', 'approved'].includes(o.status)) return res.status(400).json({ error: 'It was already sent' });
+    const body = String(req.body?.body ?? '').replace(/\r\n/g, '\n').trim().slice(0, 8000);
+    if (!body) return res.status(400).json({ error: 'The text is empty' });
+    res.json(withRecipient(editOutput(o.id, { body })));
+  }));
+
+  // Everything prepared for found businesses.
+  app.get('/api/packages', wrap((req, res) => {
+    const leadIds = String(req.query.leads || '').split(',').map(Number).filter(Boolean).slice(0, 200);
+    const items = packageReport({ taskId: req.query.task || null, leadIds });
+    res.json({
+      task: req.query.task ? getTask(req.query.task) : null,
+      work: req.query.task ? listTasks({ parent: req.query.task }) : [],
+      items: items.map((i) => ({ ...i, email: i.email && withRecipient(i.email) })),
+    });
+  }));
+  app.post('/api/packages', wrap((req, res) => {
+    const leads = (Array.isArray(req.body?.leads) ? req.body.leads : []).map((id) => getLead(Number(id))).filter(Boolean);
+    if (!leads.length) return res.status(400).json({ error: 'Choose at least one lead' });
+    const tasks = startPackages(leads, { assignedBy: 'Boss' });
+    if (!tasks.length) return res.status(400).json({ error: 'It already has its emails and demo website' });
+    res.status(201).json({ tasks });
+  }));
+  app.post('/api/packages/:lead/approve', wrap((req, res) => {
+    const [p] = packageReport({ leadIds: [Number(req.params.lead)] });
+    if (!p) return res.status(404).json({ error: 'Not found' });
+    const done = [];
+    for (const o of [p.site, p.email, p.message]) if (o?.status === 'draft') { decide(o.id, 'approve'); done.push(o.kind); }
+    res.json({ approved: done });
+  }));
+
+  app.get('/api/websites', wrap((req, res) => res.json(listWebsites())));
+  app.put('/api/websites/:id', wrap((req, res) => res.json(editWebsite(Number(req.params.id), req.body || {}))));
+  app.post('/api/websites/:id/:action', wrap((req, res) => {
+    const o = getOutput(Number(req.params.id));
+    if (!o || o.kind !== 'site') return res.status(404).json({ error: 'Not found' });
+    if (req.params.action === 'offline') return res.json({ changed: takeOffline(o.client_slug) });
+    if (req.params.action === 'online') return res.json(putOnline(o.id));
+    return res.status(404).json({ error: 'Not found' });
+  }));
+
+  app.get('/api/mail', wrap((req, res) => res.json({ mail: mailbook(), status: mailStatus() })));
+  app.post('/api/mail/check', wrap(async (req, res) => {
+    if (!mailStatus().configured) return res.status(400).json({ error: 'Email is not set up here.' });
+    await refreshMailStatus();
+    try { res.json({ new: await collectReplies() }); } catch (err) { res.status(502).json({ error: `Could not read replies: ${err.message}` }); }
+  }));
+
+  // The Google Sheet, read live.
+  app.get('/api/sheet/:tab', wrap(async (req, res) => {
+    const title = { ledger: LEDGER_TAB, mail: MAIL_TAB, websites: SITES_TAB }[req.params.tab];
+    const sheets = await import('../bridges/sheets.js');
+    if (!title) return res.status(404).json({ error: 'Not found' });
+    if (!sheets.sheetsConfigured()) return res.status(400).json({ error: 'The Google Sheet is not linked here.' });
+    await syncTabs();
+    try { res.json({ title, problem: tabsProblem(), ...(await sheets.readTab(title)) }); } catch (err) { res.status(502).json({ error: `Google Sheets: ${err.message}` }); }
+  }));
+  app.post('/api/outputs/:id/send', wrap(async (req, res) => {
+    const r = await sendOutput(Number(req.params.id));
+    refreshMailStatus().catch(() => {});
+    res.json(r);
+  }));
   app.post('/api/outputs/:id/decide', wrap((req, res) => {
     const { action, comment } = req.body || {};
     res.json(decide(Number(req.params.id), action, comment));

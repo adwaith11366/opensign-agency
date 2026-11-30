@@ -84,7 +84,7 @@ export function buildDailyBrief(tasks, opts = {}) {
   return {
     subject,
     html: renderHtml({ today, stats, completedToday, inProgress, blocked, overdue, perEmployee, opts }),
-    text: renderText({ today, stats, completedToday, inProgress, blocked, overdue, perEmployee }),
+    text: renderText({ today, stats, completedToday, inProgress, blocked, overdue, perEmployee, opts }),
     stats,
   };
 }
@@ -123,6 +123,22 @@ function tile(label, value, colour) {
     `<div style="font-size:22px;font-weight:700;color:${colour};">${value}</div>` +
     `<div style="font-size:12px;color:${C.quiet};">${esc(label)}</div></td>`
   );
+}
+
+const short = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '...' : t; };
+
+function mailHtml(opts, h2) {
+  const { sent, received, toSend } = opts.mail;
+  const sites = opts.websites ?? [];
+  const more = (list) => (list.length > 30 ? `<p style="color:${C.quiet};font-size:12px;">and ${list.length - 30} more in the Company mail page.</p>` : '');
+  return `${h2(`Client replies, last 24 hours (${received.length})`)}
+${table(['Business', 'From', 'What they wrote'], received.slice(0, 30).map((m) => [esc(m.business), esc(m.from), esc(short(m.body, 1200))]))}${more(received)}
+${h2(`Emails sent, last 24 hours (${sent.length})`)}
+${table(['Business', 'To', 'Subject', 'Message', 'Status'], sent.slice(0, 30).map((m) => [esc(m.business), esc(m.to), esc(m.subject), esc(short(m.body, 400)), esc(m.status)]))}${more(sent)}
+${h2(`Emails to send (${toSend.length})`)}
+${table(['Business', 'To', 'Subject', 'Message', 'Status'], toSend.slice(0, 30).map((m) => [esc(m.business), esc(m.to), esc(m.subject), esc(short(m.body, 400)), esc(m.status)]))}${more(toSend)}
+${h2(`Websites made, last 24 hours (${sites.length})`)}
+${table(['Name', 'State', 'Address'], sites.slice(0, 30).map((w) => [esc(w.name), esc(w.state), w.online ? link(w.url) : 'private until approved']))}`;
 }
 
 function renderHtml({ today, stats, completedToday, inProgress, blocked, overdue, perEmployee, opts }) {
@@ -175,6 +191,7 @@ ${overdue.length ? h2(`Overdue (${overdue.length})`) + table(
   ['Task', 'Employee', 'Description', 'Deadline', 'Status'],
   overdue.map((t) => [esc(t.taskId), esc(t.agentName), esc(t.description), esc(t.deadline), esc(t.status)]),
 ) : ''}
+${opts.mail ? mailHtml(opts, h2) : ''}
 ${h2('Employees')}
 ${table(['Employee', 'Done today', 'Done 7 days', 'In progress', 'Blocked', 'Queued', 'Avg time to finish', 'Agency KPIs'], empRows)}
 <p style="font-size:12px;color:${C.quiet};margin-top:16px;">Built from the Google Sheet ledger (${stats.total} tasks in total, ${stats.assignedToday} assigned today). Times are ${esc(TIMEZONE)}.</p>
@@ -184,7 +201,7 @@ ${dash}
 
 // ---------- Plain-text fallback ----------
 
-function renderText({ today, stats, completedToday, inProgress, blocked, overdue, perEmployee }) {
+function renderText({ today, stats, completedToday, inProgress, blocked, overdue, perEmployee, opts }) {
   const lines = [];
   lines.push(`OpenSign AI daily brief, ${today}`);
   lines.push(
@@ -199,6 +216,12 @@ function renderText({ today, stats, completedToday, inProgress, blocked, overdue
   section('COMPLETED TODAY', completedToday, (t) => `${t.taskId} ${t.agentName}: ${t.description}${t.outputLink ? ' ' + t.outputLink : ''}`);
   section('IN PROGRESS', inProgress, (t) => `${t.taskId} ${t.agentName}: ${t.description}`);
   if (overdue.length) section('OVERDUE', overdue, (t) => `${t.taskId} ${t.agentName}: ${t.description} (due ${t.deadline})`);
+  if (opts.mail) {
+    section('CLIENT REPLIES, LAST 24 HOURS', opts.mail.received, (m) => `${m.business} (${m.from}): ${short(m.body, 400)}`);
+    section('EMAILS SENT, LAST 24 HOURS', opts.mail.sent, (m) => `${m.business} <${m.to}>: ${m.subject}`);
+    section('EMAILS TO SEND', opts.mail.toSend, (m) => `${m.business} <${m.to}>: ${m.subject} (${m.status})`);
+    section('WEBSITES MADE, LAST 24 HOURS', opts.websites ?? [], (w) => `${w.name}: ${w.state}${w.online ? ' ' + w.url : ''}`);
+  }
   lines.push('', 'EMPLOYEES');
   perEmployee.forEach((p) => {
     const extra = p.extraKpis.map((k) => `${k.label} ${k.value}`).join(', ');

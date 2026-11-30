@@ -7,6 +7,7 @@ import {
   COLUMNS,
   LAST_COLUMN,
   LEDGER_TAB,
+  columnLetter,
   PRIORITIES,
   STATUSES,
   rowToTask,
@@ -246,6 +247,44 @@ export async function upsertTaskRow(task) {
       requestBody: { values: [taskToRow(task)] },
     });
   }
+}
+
+/** Replace the whole content of a tab (made when missing): first row is the header. */
+export async function writeTab(title, rows) {
+  const { api } = getClient();
+  const spreadsheetId = sheetId();
+  const meta = await api.spreadsheets.get({ spreadsheetId, fields: 'sheets.properties(sheetId,title,gridProperties)' });
+  let tab = meta.data.sheets.find((s) => s.properties.title === title)?.properties;
+  const requests = [];
+  if (!tab) {
+    const res = await api.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ addSheet: { properties: { title, gridProperties: { rowCount: 1000, columnCount: rows[0].length } } } }] } });
+    tab = res.data.replies[0].addSheet.properties;
+    requests.push(
+      { updateSheetProperties: { properties: { sheetId: tab.sheetId, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
+      { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.93, green: 0.93, blue: 0.93 } } }, fields: 'userEnteredFormat(textFormat,backgroundColor)' } },
+      { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 1 }, cell: { userEnteredFormat: { wrapStrategy: 'CLIP', verticalAlignment: 'TOP' } }, fields: 'userEnteredFormat(wrapStrategy,verticalAlignment)' } },
+      { updateDimensionProperties: { range: { sheetId: tab.sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: rows[0].length }, properties: { pixelSize: 150 }, fields: 'pixelSize' } },
+    );
+  }
+  const have = tab.gridProperties?.rowCount ?? 1000;
+  if (rows.length > have) requests.push({ appendDimension: { sheetId: tab.sheetId, dimension: 'ROWS', length: rows.length - have + 100 } });
+  if (requests.length) await api.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } });
+  const range = `'${title}'!A1:${columnLetter(rows[0].length - 1)}`;
+  // Blank rows underneath wipe what an earlier, longer list left behind, in the same write.
+  const old = await api.spreadsheets.values.get({ spreadsheetId, range: `'${title}'!A1:A` });
+  const blank = Math.max(0, (old.data.values?.length ?? 0) - rows.length);
+  await api.spreadsheets.values.update({ spreadsheetId, range, valueInputOption: 'RAW', requestBody: { values: [...rows, ...Array.from({ length: blank }, () => rows[0].map(() => ''))] } });
+}
+
+/** What is in a tab of the sheet right now, with its link. */
+export async function readTab(title) {
+  const { api } = getClient();
+  const spreadsheetId = sheetId();
+  const meta = await api.spreadsheets.get({ spreadsheetId, fields: 'sheets.properties(sheetId,title)' });
+  const tab = meta.data.sheets.find((s) => s.properties.title === title)?.properties;
+  if (!tab) return { rows: [], url: null };
+  const res = await api.spreadsheets.values.get({ spreadsheetId, range: `'${title}'!A1:Z2000` });
+  return { rows: res.data.values ?? [], url: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit#gid=${tab.sheetId}` };
 }
 
 export function sheetsConfigured() {
