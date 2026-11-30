@@ -45,7 +45,8 @@ FACTS:\n${(kb.facts || []).map((f) => `- ${f.topic}: ${f.answer}`).join('\n')}`,
   }));
 
   let booking = null;
-  if (out.booking_complete && out.name && out.contact && out.when) {
+  // On a demo nothing is booked for real.
+  if (!kb.demo && out.booking_complete && out.name && out.contact && out.when) {
     booking = addBooking({
       client_slug: slug,
       name: out.name,

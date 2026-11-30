@@ -171,3 +171,11 @@ pre.out { white-space: pre-wrap; background: #f6f8fa; border: 1px solid var(--li
 .clip { max-width: 320px; max-height: 4.2em; overflow: hidden; overflow-wrap: anywhere; }
 td .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 td .btn.small { white-space: nowrap; }
+
+.proj { display: block; color: inherit; text-decoration: none; }
+.proj:hover { border-color: var(--accent); }
+.proj-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+.proj-nums { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; margin: 12px 0 6px; font-size: 12px; color: var(--quiet); }
+.proj-nums b { display: block; font-size: 18px; color: var(--ink); }
+@media (max-width: 1100px) { .proj-nums { grid-template-columns: repeat(5, 1fr); } }
+.ok { color: var(--good); } .bad { color: var(--bad); }

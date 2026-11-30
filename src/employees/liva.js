@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { arr, generateJson, obj, str } from '../ai/index.js';
 import { addOutput } from '../db/records.js';
 import { BlockedError } from '../workflow/errors.js';
+import { isLookBatch, chooseLooks } from './crew.js';
 import { AGENCY_CONTEXT, FILES_DIR, clientSlugFromText, requireAi, slugify, taskContext, writeFile } from './common.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -16,6 +17,7 @@ function cleanSvg(svg) {
 }
 
 export async function runLiva(task) {
+  if (isLookBatch(task)) return chooseLooks(task);
   requireAi('Liva');
   const ctx = taskContext(task);
   if (ctx.text.trim().length < 40) {

@@ -2,7 +2,7 @@
 import { generateJson, obj, str } from '../ai/index.js';
 import { addOutput, getLead, getOutput } from '../db/records.js';
 
-const KINDS = ['outreach', 'message', 'post', 'reply', 'demo_message'];
+const KINDS = ['outreach', 'message', 'followup', 'post', 'reply', 'demo_message'];
 
 /** The output this redo task is about, or null when it isn't a message redo. */
 export function redoOf(task) {

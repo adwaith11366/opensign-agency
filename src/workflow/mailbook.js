@@ -3,8 +3,10 @@
 import { db } from '../db/index.js';
 import { getLead, listOutputs } from '../db/records.js';
 import { SENDABLE, parseMessage, recipientFor } from './mailbox.js';
+import { leadsOf } from './packages.js';
+import { listTasks } from './tasks.js';
 
-const KIND = { outreach: 'First email', reply: 'Our reply', demo_message: 'Demo email' };
+const KIND = { outreach: 'First email', followup: 'Follow-up email', reply: 'Our reply', demo_message: 'Demo email' };
 
 export function mailbook() {
   const real = new Map(db.prepare('SELECT * FROM sent_messages').all().map((s) => [s.output_id, s]));
@@ -37,6 +39,15 @@ export function mailbook() {
         at: sent ? s?.sent_at || o.published_at : o.created_at,
         task_id: o.task_id,
       });
+    }
+  }
+  // Emails still being written: shops in a writing task that is waiting or running.
+  const writing = [...listTasks({ status: 'Queued' }), ...listTasks({ status: 'In Progress' })].filter((t) => /^(Prepare emails and messages|Write follow-up emails) for/.test(t.title));
+  for (const t of writing) {
+    const kind = t.agent === 'Janis' ? 'followup' : 'outreach';
+    for (const l of leadsOf(t).filter((x) => x.email)) {
+      if (db.prepare("SELECT 1 FROM outputs WHERE lead_id = ? AND kind = ? AND status != 'rejected'").get(l.id, kind)) continue;
+      out.push({ id: `wip-${t.task_id}-${l.id}`, box: 'to_send', kind: KIND[kind], business: l.name, lead_id: l.id, from: 'OpenSign AI', to: l.email, subject: '', body: '', status: `Being written by ${t.agent}`, output_status: 'writing', at: t.updated_at, task_id: t.task_id });
     }
   }
   for (const r of db.prepare('SELECT * FROM received_messages').all()) {

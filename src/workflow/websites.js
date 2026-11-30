@@ -76,8 +76,8 @@ export function editWebsite(id, changes = {}) {
   let kit = {};
   try { kit = JSON.parse(latestClientOutput(o.client_slug, 'brand_kit')?.body || '{}'); } catch { /* default look */ }
   const dir = join(SITES_DIR, m[1]);
-  // A live page that has Rita's chatbot keeps it.
-  const chatbot = !m[2] && existsSync(join(dir, 'chatbot.json'));
+  // A page that has Rita's chatbot keeps it.
+  const chatbot = existsSync(join(dir, 'chatbot.json'));
   writeFile(dir, m[2] || 'index.html', renderSite(m[1], next, kit, { chatbot }));
   return editOutput(id, { body: JSON.stringify(next, null, 2), title: `Demo site: ${next.business_name}` });
 }

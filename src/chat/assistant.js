@@ -6,6 +6,7 @@ import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
 import { mailbook } from '../workflow/mailbook.js';
 import { listWebsites } from '../workflow/websites.js';
+import { listProjects } from '../workflow/projects.js';
 import { addChatMessage, getChatHistory, listLeads, listOutputs } from '../db/records.js';
 import { countByStatus, createTask, getTask, getTaskEvents, listTasks } from '../workflow/tasks.js';
 import { runningTasks } from '../workflow/worker.js';
@@ -74,6 +75,11 @@ const TOOLS = [
     name: 'get_mail',
     description: 'Company mail: emails to send, sent and received (client replies), newest first.',
     input_schema: { type: 'object', properties: { box: { type: 'string', enum: ['to_send', 'sent', 'received'] } }, required: ['box'], additionalProperties: false },
+  },
+  {
+    name: 'get_projects',
+    description: 'Projects (one per request like "find me 50 shops"): date, request, how many shops found, emails, messages, demo websites, chatbots, checks, follow-ups, sent, replies, status, and Mara\'s latest updates.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'get_websites',
@@ -214,6 +220,8 @@ export function runTool(name, input, ctx) {
       const rows = mailbook().filter((m) => m.box === input.box);
       return { count: rows.length, mail: rows.slice(0, 25).map((m) => ({ business: m.business, from: m.from, to: m.to, subject: m.subject, text: String(m.body || '').slice(0, 300), status: m.status, at: local(m.at) })) };
     }
+    case 'get_projects':
+      return { projects: listProjects().slice(0, 15).map(({ id, title, status, created_at, wanted, found, emails, messages, websites, chatbots, checked, followups, sent, replies, working, blocked }) => ({ id, request: title, date: local(created_at), status, wanted, found, emails, messages, websites, chatbots, checked, followups, sent, replies, tasks_running: working, tasks_blocked: blocked })) };
     case 'get_websites':
       return { websites: listWebsites().slice(0, 60).map((w) => ({ name: w.name, kind: w.kind, state: w.state, address: w.online ? w.url : null, bookings: w.bookings })) };
     case 'list_pending_approvals': {

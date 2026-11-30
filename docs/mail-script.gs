@@ -1,6 +1,10 @@
 // Google Apps Script for OpenSign AI: daily brief, approved client emails, their replies, and keep-awake.
+// Make this script while signed in to the company Gmail: client emails go out from that address,
+// and the replies to them are read from that inbox.
 const SECRET = 'PASTE_MAIL_WEBHOOK_SECRET_HERE';
 const APP_URL = 'PASTE_APP_URL_HERE';
+// Your own address: the daily brief and test emails go here. Leave empty to use the company inbox.
+const BOSS_EMAIL = '';
 
 // false = TEST MODE: every client email goes to you instead of the client.
 // Change to true only when you are ready to write to real businesses.
@@ -15,7 +19,7 @@ function doPost(e) {
     if (SECRET.length < 20 || m.secret !== SECRET) throw new Error('wrong secret');
     if (m.action === 'send') out = sendClient(m);
     else if (m.action === 'replies') out = readReplies();
-    else if (m.action === 'status') out = { live: LIVE, limit: DAILY_LIMIT, sentToday: sentToday() };
+    else if (m.action === 'status') out = { live: LIVE, limit: DAILY_LIMIT, sentToday: sentToday(), from: owner() };
     else out = sendBrief(m);
     out.ok = true;
   } catch (err) {
@@ -28,9 +32,13 @@ function owner() {
   return Session.getEffectiveUser().getEmail();
 }
 
+function boss() {
+  return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(BOSS_EMAIL) ? BOSS_EMAIL : owner();
+}
+
 function sendBrief(m) {
-  MailApp.sendEmail({ to: owner(), subject: String(m.subject).slice(0, 200), body: String(m.text || ''), htmlBody: String(m.html || ''), name: 'Mara at OpenSign AI' });
-  return { to: owner() };
+  MailApp.sendEmail({ to: boss(), subject: String(m.subject).slice(0, 200), body: String(m.text || ''), htmlBody: String(m.html || ''), name: 'Mara at OpenSign AI' });
+  return { to: boss() };
 }
 
 function dayKey() {
@@ -56,7 +64,7 @@ function sendClient(m) {
     if (sentToday() >= DAILY_LIMIT) throw new Error('daily limit of ' + DAILY_LIMIT + ' client emails reached');
     const wanted = String(m.to || '').trim();
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i.test(wanted)) throw new Error('bad recipient address');
-    const to = LIVE ? wanted : owner();
+    const to = LIVE ? wanted : boss();
     const subject = (LIVE ? '' : '[TEST for ' + wanted + '] ') + String(m.subject).replace(/[\r\n]+/g, ' ').slice(0, 180);
     const text = String(m.text || '').slice(0, 8000);
     if (!text) throw new Error('empty message');
@@ -91,7 +99,7 @@ function hasLabel(thread) {
 // Messages in our own labelled conversations that this script did not send.
 function readReplies() {
   const label = GmailApp.getUserLabelByName(LABEL);
-  if (!label) return { replies: [] };
+  if (!label) return { replies: [], from: owner() };
   const all = PropertiesService.getScriptProperties().getProperties();
   const mine = {};
   Object.keys(all).forEach(function (k) {
@@ -106,7 +114,7 @@ function readReplies() {
       replies.push({ messageId: x.getId(), threadId: t.getId(), from: x.getFrom(), at: x.getDate().toISOString(), text: x.getPlainBody().slice(0, 6000) });
     });
   });
-  return { replies: replies };
+  return { replies: replies, from: owner() };
 }
 
 // Add a time-driven trigger for this function: every 10 minutes.
