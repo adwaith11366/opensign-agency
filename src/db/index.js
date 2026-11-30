@@ -118,11 +118,41 @@ CREATE TABLE IF NOT EXISTS files (
   updated_at  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS sent_messages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  output_id   INTEGER UNIQUE NOT NULL,
+  lead_id     INTEGER NOT NULL,
+  to_addr     TEXT NOT NULL,
+  thread_id   TEXT,
+  message_id  TEXT,
+  test        INTEGER NOT NULL DEFAULT 1,
+  sent_at     TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS received_messages (
+  message_id   TEXT PRIMARY KEY,
+  thread_id    TEXT,
+  lead_id      INTEGER NOT NULL,
+  from_addr    TEXT,
+  body         TEXT,
+  test         INTEGER NOT NULL DEFAULT 1,
+  task_id      TEXT,
+  received_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key    TEXT PRIMARY KEY,
   value  TEXT
 );
 `);
+
+// Added after the first release: older databases get these columns here.
+{
+  const have = new Set(db.prepare("SELECT name FROM pragma_table_info('leads')").all().map((r) => r.name));
+  for (const c of ['need', 'score', 'evidence', 'checked_at', 'hours', 'details']) if (!have.has(c)) db.exec(`ALTER TABLE leads ADD COLUMN ${c} TEXT`);
+}
+if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'lead_id'").get()) db.exec('ALTER TABLE tasks ADD COLUMN lead_id INTEGER');
+if (!db.prepare("SELECT 1 FROM pragma_table_info('outputs') WHERE name = 'edited_at'").get()) db.exec('ALTER TABLE outputs ADD COLUMN edited_at TEXT');
 
 export const nowIso = () => new Date().toISOString();
 

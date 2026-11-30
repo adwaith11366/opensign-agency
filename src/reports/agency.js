@@ -1,6 +1,8 @@
 // Agency reports, all computed from the database at request time (no stored numbers).
 
 import { db } from '../db/index.js';
+import { mailbook } from '../workflow/mailbook.js';
+import { listWebsites } from '../workflow/websites.js';
 import { EMPLOYEES } from '../config/employees.js';
 import { localDay, parseLocal } from '../lib/time.js';
 
@@ -124,7 +126,10 @@ export function agencyReport(period = 'day', now = new Date()) {
     .prepare("SELECT id, platform, title, status, created_at, published_at FROM outputs WHERE kind = 'post' AND ((created_at >= ? AND created_at < ?) OR (published_at >= ? AND published_at < ?)) ORDER BY id DESC")
     .all(since, until, since, until);
 
-  return { period, label, since, until, totals, employees, series, leads, posts };
+  const inRange = (at) => at >= since && at < until;
+  const mail = mailbook().filter((m) => inRange(m.at));
+  const websites = listWebsites().filter((w) => inRange(w.created_at)).map(({ page, ...w }) => w);
+  return { period, label, since, until, totals, employees, series, leads, posts, mail, websites };
 }
 
 /** CSV of the report (one row per employee, then lead and post rows). */
@@ -147,5 +152,11 @@ export function reportCsv(report) {
   lines.push('');
   lines.push(['Post', 'Platform', 'Status', 'Created', 'Published'].map(q).join(','));
   for (const p of report.posts) lines.push([p.title, p.platform, p.status, p.created_at, p.published_at].map(q).join(','));
+  lines.push('');
+  lines.push(['Mail', 'Business', 'To', 'Subject', 'Status', 'When'].map(q).join(','));
+  for (const m of report.mail) lines.push([m.kind, m.business, m.to, m.subject, m.status, m.at].map(q).join(','));
+  lines.push('');
+  lines.push(['Website', 'State', 'Address', 'Made'].map(q).join(','));
+  for (const w of report.websites) lines.push([w.name, w.state, w.url, w.created_at].map(q).join(','));
   return lines.join('\r\n');
 }

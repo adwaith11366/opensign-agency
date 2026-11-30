@@ -37,13 +37,16 @@ export function upsertLead(lead) {
       now,
       now,
     );
-  return { lead: getLead(Number(res.lastInsertRowid)), created: true };
+  const id = Number(res.lastInsertRowid);
+  if (lead.need) updateLead(id, { need: lead.need, score: lead.score, evidence: lead.evidence, checked_at: now });
+  updateLead(id, { hours: lead.hours ?? null, details: lead.details ?? null });
+  return { lead: getLead(id), created: true };
 }
 
-export const getLead = (id) => db.prepare('SELECT * FROM leads WHERE id = ?').get(id) ?? null;
+export const getLead = (id) => db.prepare('SELECT * FROM leads WHERE id = ?').get(id ?? null) ?? null;
 
 export function updateLead(id, changes) {
-  const allowed = ['status', 'notes', 'email', 'phone', 'instagram', 'facebook', 'website'];
+  const allowed = ['status', 'notes', 'email', 'phone', 'instagram', 'facebook', 'website', 'need', 'score', 'evidence', 'checked_at', 'missing', 'hours', 'details'];
   const keys = Object.keys(changes).filter((k) => allowed.includes(k));
   if (!keys.length) return getLead(id);
   db.prepare(`UPDATE leads SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(
@@ -113,6 +116,14 @@ export function setOutputStatus(id, status, comment) {
   const args = [status, comment ?? null];
   if (col) args.push(now);
   db.prepare(`UPDATE outputs SET status = ?, boss_comment = COALESCE(?, boss_comment)${col} WHERE id = ?`).run(...args, id);
+  return getOutput(id);
+}
+
+/** The Boss changes the text of an output. */
+export function editOutput(id, changes) {
+  const allowed = ['body', 'title'];
+  const keys = Object.keys(changes).filter((k) => allowed.includes(k));
+  if (keys.length) db.prepare(`UPDATE outputs SET ${keys.map((k) => `${k} = ?`).join(', ')}, edited_at = ? WHERE id = ?`).run(...keys.map((k) => changes[k]), nowIso(), id);
   return getOutput(id);
 }
 

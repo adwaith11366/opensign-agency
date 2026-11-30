@@ -160,3 +160,14 @@ pre.out { white-space: pre-wrap; background: #f6f8fa; border: 1px solid var(--li
 .login-logo { display: block; width: calc(100% + 56px); margin: 0 -28px 22px; aspect-ratio: 3 / 2; object-fit: cover; }
 .login input { width: 100%; }
 .login .err { color: var(--bad); min-height: 20px; margin-top: 10px; font-size: 13px; }
+
+/* search report, websites, mail */
+.pack { margin-top: 12px; align-items: start; }
+.pack-cell { border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-width: 0; }
+.pack-cell .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.pack-cell pre.out { max-height: 320px; overflow: auto; }
+.site-item { display: grid; grid-template-columns: 1fr 110px auto; gap: 6px; margin-bottom: 10px; }
+.site-item .wide { grid-column: 1 / -1; }
+.clip { max-width: 320px; max-height: 4.2em; overflow: hidden; overflow-wrap: anywhere; }
+td .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+td .btn.small { white-space: nowrap; }

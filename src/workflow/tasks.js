@@ -54,10 +54,10 @@ export function createTask(input) {
   const task = tx(() => {
     const res = db
       .prepare(
-        `INSERT INTO tasks(title, description, assigned_by, agent, priority, status, deadline, parent_task_id, created_at, updated_at)
-         VALUES(?,?,?,?,?,'Queued',?,?,?,?)`,
+        `INSERT INTO tasks(title, description, assigned_by, agent, priority, status, deadline, parent_task_id, lead_id, created_at, updated_at)
+         VALUES(?,?,?,?,?,'Queued',?,?,?,?,?)`,
       )
-      .run(title, input.description ?? '', assignedBy, agent, priority, deadline, input.parentTaskId ?? null, now, now);
+      .run(title, input.description ?? '', assignedBy, agent, priority, deadline, input.parentTaskId ?? null, input.leadId ?? null, now, now);
     const id = Number(res.lastInsertRowid);
     const taskId = `OS-${String(id).padStart(4, '0')}`;
     db.prepare('UPDATE tasks SET task_id = ? WHERE id = ?').run(taskId, id);

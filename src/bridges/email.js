@@ -8,15 +8,23 @@ export function emailConfigured() {
   return Boolean((process.env.MAIL_WEBHOOK_URL && process.env.MAIL_WEBHOOK_SECRET) || (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD));
 }
 
-async function sendByScript({ subject, html, text }) {
+export const mailScriptConfigured = () => Boolean(process.env.MAIL_WEBHOOK_URL && process.env.MAIL_WEBHOOK_SECRET);
+
+/** Call the Google Apps Script. action: undefined (brief), 'send', 'replies' or 'status'. */
+export async function callMailScript(action, payload = {}) {
   const res = await fetch(process.env.MAIL_WEBHOOK_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ secret: process.env.MAIL_WEBHOOK_SECRET, subject, html, text }),
+    body: JSON.stringify({ ...payload, action, secret: process.env.MAIL_WEBHOOK_SECRET }),
     signal: AbortSignal.timeout(60000),
   });
   const out = await res.json().catch(() => ({ error: `the mail script answered HTTP ${res.status} without JSON` }));
   if (!out.ok) throw new Error(out.error || 'the mail script refused the message');
+  return out;
+}
+
+async function sendByScript(brief) {
+  const out = await callMailScript(undefined, brief);
   return { messageId: null, accepted: [out.to] };
 }
 
