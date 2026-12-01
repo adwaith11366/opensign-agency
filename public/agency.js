@@ -156,7 +156,8 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
       <label for="d-notes">Notes for Arturs</label><textarea id="d-notes" style="min-height:60px">${esc(d.notes || '')}</textarea>
       <h3 style="margin-top:12px">Photos of this business (${photos.length})</h3>
       <div class="photo-grid">${photos.map((ph) => `<figure><img src="${esc(ph.src)}" alt=""><figcaption>${ph.role === 'hero' ? '<b>Opening shot</b> · ' : ''}${esc(ph.source || '')}</figcaption></figure>`).join('') || '<p class="muted small">None yet. Add them on the Photos page (only with the owner\'s permission).</p>'}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary" id="d-save">Save details</button>${site ? '<button class="btn" id="d-save-build">Save and rebuild the website</button>' : ''}<a class="btn" href="#photos?lead=${l.id}">Add photos</a></div>`);
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary" id="d-save">Save details</button>${site ? '<button class="btn" id="d-save-build">Save and rebuild the website</button>' : ''}<a class="btn" href="#photos?lead=${l.id}">Add photos</a><button class="btn" id="d-ws">Workspace</button></div>`);
+    document.getElementById('d-ws').onclick = () => run(() => post('/api/workspaces', { leadId }), 'Workspace open', (w) => { closeModal(); location.hash = `#workspace?id=${w.id}`; });
     const v = (id) => document.getElementById(id).value;
     const body = () => ({
       menu: textToMenu(v('d-menu')), reviews: textToReviews(v('d-reviews')), story: textToStory(v('d-story')),
@@ -285,6 +286,148 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
     await load();
     if (!$view.innerHTML.includes('pj-q')) draw();
     live(load, 6000);
+  }
+
+  // ---------- Workspaces: a client's own project ----------
+  const STAGES = ['Collecting', 'Plan ready', 'Building', 'Review', 'Final touch', 'Published'];
+  const DELIV = { website: 'Website', landing: 'Landing page', qrmenu: 'QR menu', ordering: 'Ordering from the QR menu' };
+
+  async function viewWorkspaces() {
+    const list = await api('/api/workspaces');
+    $view.innerHTML = `
+      <div class="page-head"><div><h1>Workspaces</h1><p>One for each client who said yes. Their needs, photos and menu come together here; Arturs builds only after you approve, then Claude gives the final touch and you publish it.</p></div>
+        <a class="btn" href="#leads">Open one from the Leads list</a></div>
+      <div class="grid">${list.map((w) => `<a class="panel proj" href="#workspace?id=${w.id}"><div class="proj-head"><div><b>${esc(w.lead_name)}</b><div class="small muted">${esc(w.category || '')} · ${esc(w.email || '')} · updated ${fmt(w.updated_at)}</div></div>${badge(w.status)}</div>
+        <div class="small muted" style="margin-top:6px">${Object.entries(w.deliverables).filter(([, v]) => v).map(([k]) => DELIV[k]).join(' · ')}</div></a>`).join('') || '<div class="panel empty">No workspaces yet. One opens by itself when a client replies that they want to go ahead, or click "Workspace" in a business\'s Details.</div>'}</div>`;
+  }
+
+  async function viewWorkspace(params) {
+    const id = params.get('id');
+    let w;
+    const load = async () => { w = await api(`/api/workspaces/${id}`); };
+    const draw = () => {
+      const L = w.lead;
+      const step = STAGES.indexOf(w.status);
+      const mats = (role) => w.materials.filter((m) => m.role === role);
+      const p = w.plan;
+      const busy = w.status === 'Building';
+      $view.innerHTML = `
+        <div class="page-head"><div><h1>${esc(L.name)}</h1><p>${esc([L.category, L.address, L.email, L.phone].filter(Boolean).join(' · '))}</p></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-x="details">Business details and menu</button><a class="btn" href="#workspaces">All workspaces</a></div></div>
+        <div class="ws-steps">${STAGES.map((s, i) => `<span class="${i < step ? 'done' : i === step ? 'on' : ''}">${i + 1}. ${s}</span>`).join('')}</div>
+
+        <div class="grid g2" style="align-items:start">
+          <div class="grid">
+            <div class="panel"><h3>What the client wants</h3>
+              ${w.briefs[0] ? `<div class="small" style="margin:6px 0">${Object.entries(w.briefs[0]).filter(([k, v]) => v && (Array.isArray(v) ? v.length : String(v).trim()) && !['business', 'at'].includes(k)).map(([k, v]) => `<div><b>${esc(k.replace(/_/g, ' '))}:</b> ${esc(Array.isArray(v) ? v.join(', ') : v)}</div>`).join('')}</div>` : '<p class="muted small">Nothing from the client yet. When they answer the questions, it appears here.</p>'}
+              <details ${w.mail.length ? '' : 'hidden'}><summary class="small">All emails with the client (${w.mail.length})</summary>${w.mail.map((m) => `<div class="ws-mail ${m.who === 'Client' ? 'in' : ''}"><b>${m.who === 'Client' ? 'Client' : 'Us'}</b> <span class="muted small">${fmt(m.at)}</span><pre class="out">${esc(m.text)}</pre></div>`).join('')}</details>
+              <label for="ws-notes" style="margin-top:10px">Other wishes (from a call, a visit, a message on another app)</label><textarea id="ws-notes" style="min-height:70px">${esc(w.wishes.notes || '')}</textarea>
+            </div>
+
+            <div class="panel"><h3>What to make</h3>
+              ${Object.entries(DELIV).map(([k, label]) => `<label style="display:block;margin:4px 0"><input type="checkbox" data-d="${k}" ${w.deliverables[k] ? 'checked' : ''}> ${label}</label>`).join('')}
+              <h3 style="margin-top:12px">Their colours and style</h3>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${[0, 1, 2].map((i) => `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-usecol="${i}" ${w.wishes.colors?.[i] ? 'checked' : ''}><input type="color" data-col="${i}" value="${esc(w.wishes.colors?.[i] || ['#c8102e', '#1d1d1b', '#f2c14e'][i])}"> ${['Main colour', 'Background', 'Second colour'][i]}</label>`).join('')}</div>
+              <div class="grid g2" style="margin-top:8px"><div><label for="ws-style">Background style</label><select id="ws-style" style="width:100%"><option value="">Let Liva choose</option>${['dark', 'rich', 'bold', 'cream'].map((s) => `<option ${w.wishes.style === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+              <div><label for="ws-fonts">Fonts</label><select id="ws-fonts" style="width:100%"><option value="">Let Liva choose</option>${w.fonts.map((f) => `<option value="${f.key}" ${w.wishes.fonts === f.key ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select></div></div>
+              <button class="btn primary" data-x="save" style="margin-top:12px" ${busy ? 'disabled' : ''}>Save</button>
+            </div>
+
+            <div class="panel"><h3>Photos from the client</h3>
+              <p class="muted small">Menu dishes (name each photo after its dish), interior, seating and patio, outside. Only photos the client gave or agreed to.</p>
+              ${Object.entries(w.roles).filter(([k]) => !['video'].includes(k)).map(([role, label]) => `<div style="margin:8px 0"><b class="small">${label} (${mats(role).length})</b><div class="photo-grid mini">${mats(role).map((m) => `<figure><img src="${esc(m.src)}" alt=""><figcaption>${esc(m.alt || '')}</figcaption></figure>`).join('')}</div></div>`).join('')}
+              <form id="ws-up" class="grid g2" style="margin-top:8px">
+                <div><label for="ws-role">This is</label><select id="ws-role" style="width:100%">${Object.entries(w.roles).filter(([k]) => k !== 'video').map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+                <div><label for="ws-alt">Dish name or what it shows</label><input type="text" id="ws-alt" style="width:100%"></div>
+                <div><label for="ws-file">Image files</label><input type="file" id="ws-file" accept="image/*" multiple></div>
+                <div><label for="ws-src">From</label><input type="text" id="ws-src" style="width:100%" value="Sent by the owner"></div>
+                <button class="btn" type="submit">Add photos</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div class="panel"><h3>Arturs's plan</h3>
+              ${p ? `<p class="small">${esc(p.summary)}</p>
+                <div class="ws-plan">${p.order.map((k, i) => { const custom = p.custom.find((s) => s.id === k); return `<div class="ws-sec"><input type="checkbox" data-show="${k}" ${p.hidden.includes(k) ? '' : 'checked'}> <span>${esc(custom ? `${custom.title} (new: ${custom.kind})` : w.sectionNames[k] || k)}</span><span class="ws-arrows"><button class="btn small" data-up="${i}" ${i ? '' : 'disabled'}>↑</button><button class="btn small" data-down="${i}" ${i < p.order.length - 1 ? '' : 'disabled'}>↓</button></span></div>${custom && custom.text ? `<div class="small muted" style="margin:-2px 0 6px 28px">${esc(custom.text.slice(0, 160))}</div>` : ''}`; }).join('')}</div>
+                ${p.questions.length ? `<div class="notice small" style="margin-top:8px"><b>Still to ask the client:</b> ${p.questions.map(esc).join(' · ')}</div>` : ''}
+                <details style="margin-top:8px"><summary class="small">Add a section of your own</summary><div class="grid g2"><div><label>Title</label><input type="text" id="ws-ctitle" style="width:100%"></div><div><label>Kind</label><select id="ws-ckind" style="width:100%"><option value="text">Text</option><option value="list">List</option><option value="faq">Questions and answers</option><option value="gallery">Photo gallery</option></select></div></div><label>Text, or one item per line as "Title | text"</label><textarea id="ws-ctext" style="min-height:70px"></textarea><button class="btn small" data-x="addsec" style="margin-top:6px">Add section</button></details>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" data-x="saveplan" ${busy ? 'disabled' : ''}>Save plan</button><button class="btn" data-x="plan" ${busy ? 'disabled' : ''}>Ask Arturs for a new plan</button><button class="btn good" data-x="approve" ${busy ? 'disabled' : ''}>${w.previews ? 'Approve and build again' : 'Approve and build'}</button></div>`
+              : `<p class="muted small">Arturs reads all their emails, your notes, the photos and the menu, and suggests which sections to keep, drop and add.</p><button class="btn primary" data-x="plan">Ask Arturs for a plan</button>`}
+              ${busy ? '<div class="notice" style="margin-top:10px">Arturs is building it now. This page updates by itself.</div>' : ''}
+            </div>
+
+            ${w.previews ? `<div class="panel"><h3>Review</h3>
+              <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap">${w.previews.website ? link(w.previews.website, 'Website') : ''} ${w.previews.landing ? link(w.previews.landing, 'Landing page') : ''} ${w.previews.menu ? link(w.previews.menu, 'QR menu') : ''}</div>
+              ${w.deliverables.qrmenu ? `<div style="display:flex;gap:16px;align-items:center;margin-top:12px"><img src="/api/workspaces/${w.id}/qr.svg" alt="QR code for the menu" style="width:130px;height:130px;background:#fff;padding:6px;border-radius:8px"><div class="small">The QR code opens the menu${w.status === 'Published' ? '' : ' (it works once published)'}.<br><a href="/api/workspaces/${w.id}/qr.svg" download="qr-menu.svg">Download</a> · <a href="#" data-x="tables">Codes for each table</a></div></div>` : ''}
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" data-x="final">Send to Claude for the final touch</button><button class="btn primary" data-x="publish">Publish for the business</button></div>
+              ${w.publicUrls ? `<div class="notice" style="margin-top:10px">Online: ${Object.values(w.publicUrls).filter(Boolean).map((u) => link(u, u)).join('<br>')}</div>` : ''}
+              ${w.handoff ? `<details style="margin-top:10px"><summary class="small">The summary for Claude</summary><pre class="out">${esc(w.handoff)}</pre></details>` : ''}
+            </div>` : ''}
+
+            <div class="panel"><h3>Talk it through</h3>
+              <div class="ws-chat">${w.messages.map((m) => `<div class="msg ${m.who === 'Boss' ? 'user' : 'assistant'}"><b class="small">${esc(m.who)}</b> <span class="muted small">${fmt(m.at)}</span><div>${esc(m.text)}</div></div>`).join('')}</div>
+              <form id="ws-say" style="display:flex;gap:8px;margin-top:8px"><input type="text" id="ws-msg" style="flex:1" placeholder="Tell Arturs what to change; he uses it in the next plan and build"><button class="btn primary">Send</button></form>
+              ${w.tasks.length ? `<div class="small muted" style="margin-top:8px">${w.tasks.map((t) => `<a href="#" data-task="${esc(t.task_id)}">${esc(t.task_id)}</a> ${badge(t.status)}`).join(' ')}</div>` : ''}
+            </div>
+          </div>
+        </div>`;
+      wireTasks();
+      const x = (name, fn) => $view.querySelectorAll(`[data-x="${name}"]`).forEach((b) => (b.onclick = (e) => { e.preventDefault(); fn(b); }));
+      const settings = () => ({
+        deliverables: Object.fromEntries([...$view.querySelectorAll('[data-d]')].map((i) => [i.dataset.d, i.checked])),
+        wishes: { colors: [0, 1, 2].filter((i) => $view.querySelector(`[data-usecol="${i}"]`).checked).map((i) => $view.querySelector(`[data-col="${i}"]`).value), style: document.getElementById('ws-style').value, fonts: document.getElementById('ws-fonts').value, notes: document.getElementById('ws-notes').value },
+      });
+      const refresh = async () => { await load(); draw(); };
+      x('details', () => openDetails(L.id, refresh));
+      x('save', () => run(() => api(`/api/workspaces/${id}`, { method: 'PUT', body: settings() }), 'Saved', refresh));
+      x('plan', async (b) => { b.disabled = true; b.textContent = 'Arturs is reading everything…'; await api(`/api/workspaces/${id}`, { method: 'PUT', body: settings() }).catch(() => {}); run(() => post(`/api/workspaces/${id}/plan`), 'Plan ready', refresh); });
+      const planNow = () => JSON.parse(JSON.stringify(w.plan));
+      const savePlan = (plan, msg = 'Plan saved') => run(() => api(`/api/workspaces/${id}`, { method: 'PUT', body: { plan } }), msg, refresh);
+      $view.querySelectorAll('[data-up],[data-down]').forEach((b) => (b.onclick = () => { const plan = planNow(); const i = Number(b.dataset.up ?? b.dataset.down); const j = b.dataset.up ? i - 1 : i + 1; [plan.order[i], plan.order[j]] = [plan.order[j], plan.order[i]]; savePlan(plan, 'Moved'); }));
+      x('saveplan', () => { const plan = planNow(); plan.hidden = [...$view.querySelectorAll('[data-show]')].filter((c) => !c.checked).map((c) => c.dataset.show); savePlan(plan); });
+      x('addsec', () => {
+        const plan = planNow();
+        const kind = document.getElementById('ws-ckind').value;
+        const text = document.getElementById('ws-ctext').value;
+        const lines = text.split('\n').map((l) => l.split('|').map((s) => s.trim())).filter((l) => l[0]);
+        plan.custom.push({ title: document.getElementById('ws-ctitle').value, kind, text: ['list', 'faq'].includes(kind) ? '' : text, items: ['list', 'faq'].includes(kind) ? lines.map(([t, d = '']) => ({ title: t, text: d })) : [] });
+        savePlan(plan, 'Section added');
+      });
+      x('approve', () => confirm('Approve this plan? Arturs builds it now.') && run(async () => { await api(`/api/workspaces/${id}`, { method: 'PUT', body: settings() }); return post(`/api/workspaces/${id}/approve`); }, (t) => `${t.task_id}: Arturs is building it`, async () => { await refresh(); const timer = setInterval(async () => { if (parseHash().view !== 'workspace') return clearInterval(timer); await load(); if (w.status !== 'Building') { clearInterval(timer); draw(); toast('Built. Have a look.'); } }, 6000); }));
+      x('final', () => run(() => post(`/api/workspaces/${id}/final`), 'Summary ready: copy it into Claude', async (r) => { await navigator.clipboard.writeText(r.text).catch(() => {}); await refresh(); }));
+      x('publish', () => confirm(`Publish for ${L.name}? The demo notice goes and bookings${w.deliverables.ordering ? ' and orders' : ''} become real.`) && run(() => post(`/api/workspaces/${id}/publish`), 'Published', refresh));
+      x('tables', () => { const n = Number(prompt('How many tables?', '10')); if (!n) return; const win = window.open('', '_blank'); win.document.write(`<title>QR codes</title><style>body{font-family:sans-serif;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:20px}div{text-align:center;border:1px dashed #999;padding:12px}img{width:160px}</style>${Array.from({ length: Math.min(n, 60) }, (_, i) => `<div><img src="/api/workspaces/${id}/qr.svg?t=${i + 1}"><br><b>${esc(L.name)}</b><br>Table ${i + 1}</div>`).join('')}`); });
+      document.getElementById('ws-say').onsubmit = (e) => { e.preventDefault(); const t = document.getElementById('ws-msg').value.trim(); if (t) run(() => post(`/api/workspaces/${id}/message`, { text: t }), 'Noted for Arturs', refresh); };
+      document.getElementById('ws-up').onsubmit = async (e) => {
+        e.preventDefault();
+        const files = [...document.getElementById('ws-file').files];
+        if (!files.length) return toast('Choose image files.');
+        try {
+          for (const f of files) await post('/api/photos', { leadId: L.id, role: document.getElementById('ws-role').value, alt: document.getElementById('ws-alt').value || f.name.replace(/\.[a-z]+$/i, '').replace(/[-_]/g, ' '), source: document.getElementById('ws-src').value || 'Sent by the owner', licence: 'Permission from the owner', dataUrl: await shrink(f) });
+          toast('Added'); refresh();
+        } catch (err) { toast(err.message); }
+      };
+    };
+    await load();
+    draw();
+  }
+
+  // ---------- Orders from QR menus ----------
+  async function viewOrders() {
+    const render = async () => {
+      const list = await api('/api/orders');
+      if (parseHash().view !== 'orders') return;
+      const next = { New: 'Preparing', Preparing: 'Ready', Ready: 'Done' };
+      $view.innerHTML = `<div class="page-head"><div><h1>Orders</h1><p>Orders from clients' QR menus, newest first. Updates every 10 seconds.</p></div></div>
+        <div class="grid g3">${list.map((o) => `<div class="panel"><div class="proj-head"><div><b>#${esc(o.number)} · ${esc(o.client_slug)}</b><div class="small muted">${fmt(o.created_at)} · ${o.place === 'table' ? `Table ${esc(o.table_no || '?')}` : 'Pickup'} · ${esc(o.name)} ${esc(o.contact || '')}</div></div>${badge(o.status)}</div>
+          <ul class="small" style="padding-left:18px">${o.items.map((i) => `<li>${i.q} × ${esc(i.name)} <span class="muted">€${(i.q * i.price).toFixed(2)}</span></li>`).join('')}</ul>
+          ${o.note ? `<div class="small"><b>Note:</b> ${esc(o.note)}</div>` : ''}<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><b>€${Number(o.total).toFixed(2)}</b>
+          <span>${next[o.status] ? `<button class="btn small primary" data-o="${o.id}" data-s="${next[o.status]}">${next[o.status]}</button>` : ''}${['New', 'Preparing'].includes(o.status) ? ` <button class="btn small danger" data-o="${o.id}" data-s="Cancelled">Cancel</button>` : ''}</span></div></div>`).join('') || '<div class="panel empty">No orders yet.</div>'}</div>`;
+      $view.querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => run(() => post(`/api/orders/${b.dataset.o}/status`, { status: b.dataset.s }), b.dataset.s, render)));
+    };
+    await render();
+    live(render, 10000);
   }
 
   // ---------- Websites ----------
@@ -473,5 +616,5 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
     }
   }
 
-  return { photos: viewPhotos, projects: viewProjects, project: viewProject, package: viewPackage, websites: viewWebsites, mail: viewMail, ledger: viewLedger };
+  return { workspaces: viewWorkspaces, workspace: viewWorkspace, orders: viewOrders, photos: viewPhotos, projects: viewProjects, project: viewProject, package: viewPackage, websites: viewWebsites, mail: viewMail, ledger: viewLedger };
 };

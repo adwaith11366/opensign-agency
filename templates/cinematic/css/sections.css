@@ -67,7 +67,7 @@ body.has-cursor, body.has-cursor a, body.has-cursor button, body.has-cursor .acc
 [data-tilt].is-tilting::after { opacity: 1; }
 
 /* ---------- Pinned horizontal "process" ---------- */
-.process { position: relative; height: 300vh; }
+.process { position: relative; height: 200vh; }
 .process__sticky { position: sticky; top: 0; height: 100vh; overflow: hidden; display: flex; align-items: center; }
 .process__intro {
   position: absolute; left: 0; top: 0; bottom: 0; z-index: 2;
@@ -298,3 +298,5 @@ body.has-cursor, body.has-cursor a, body.has-cursor button, body.has-cursor .acc
 /* Keep hero text readable over bright photos */
 .hero__content, .hero__late { text-shadow: 0 2px 30px rgba(0,0,0,.65), 0 1px 3px rgba(0,0,0,.5); }
 .hero__sub { color: color-mix(in srgb, var(--ink) 88%, transparent); }
+/* Over the opening video or photo, the line under the title is light too (this file loads last). */
+.hero .hero__sub { color: rgba(247, 242, 234, 0.92); }

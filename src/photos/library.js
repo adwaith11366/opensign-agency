@@ -172,7 +172,7 @@ export function addPhoto({ leadId = null, group = null, role = 'photo', dataUrl 
   if (role === 'video' && (dataUrl || !/\.(mp4|webm)(\?|$)/i.test(url || ''))) throw new Error('A video must be a web address ending in .mp4 or .webm.');
   if (!String(source).trim()) throw new Error('Say where the photo comes from (for example: from the owner, or the web address of its page).');
   const res = db.prepare('INSERT INTO media(kind, role, lead_id, group_key, mime, data, url, alt, source, licence, focus, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run('photo', ['hero', 'video'].includes(role) ? role : 'photo', leadId, leadId ? null : group, mime, data, dataUrl ? null : url, String(alt).slice(0, 200), String(source).slice(0, 300), String(licence || 'permission from the owner').slice(0, 200), focus ? JSON.stringify(focus) : null, nowIso());
+    .run('photo', ['hero', 'video', 'menu', 'interior', 'seating', 'exterior', 'logo'].includes(role) ? role : 'photo', leadId, leadId ? null : group, mime, data, dataUrl ? null : url, String(alt).slice(0, 200), String(source).slice(0, 300), String(licence || 'permission from the owner').slice(0, 200), focus ? JSON.stringify(focus) : null, nowIso());
   return Number(res.lastInsertRowid);
 }
 

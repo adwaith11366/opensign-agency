@@ -116,7 +116,13 @@ test('a reply becomes one Janis task for the right business, and a bare yes asks
   ai = janisSays('details', { requirements: { ...REQ, wants: ['menu', 'table booking'] } });
   const second = listTasks({ q: 'Reply from ' + l.name })[0];
   await runJanis(second);
-  assert.deepEqual(listTasks({ parent: second.task_id }).map((x) => x.agent), ['Liva']);
+  // Nothing is built yet: the details wait in the client's workspace for the Boss to approve a plan.
+  assert.deepEqual(listTasks({ parent: second.task_id }).map((x) => x.agent), []);
+  const { listWorkspaces, getWorkspace } = await import('../src/workflow/workspaces.js');
+  const ws = listWorkspaces().find((x) => x.lead_id === l.id);
+  assert.equal(ws.status, 'Collecting');
+  assert.ok(getWorkspace(ws.id).messages.some((m) => m.who === 'Janis' && /details/.test(m.text)));
+  assert.ok(getWorkspace(ws.id).mail.some((m) => m.who === 'Client' && /table booking/.test(m.text)));
 });
 
 test('a changed page stays private until approved, then the demo email has the link', () => {

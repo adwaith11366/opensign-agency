@@ -190,6 +190,44 @@ CREATE TABLE IF NOT EXISTS business_details (
   updated_at  TEXT NOT NULL
 );
 
+-- Workspaces: a client's own project (website, landing page, QR menu), built only after the Boss approves.
+CREATE TABLE IF NOT EXISTS workspaces (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  lead_id         INTEGER NOT NULL,
+  title           TEXT NOT NULL,
+  status          TEXT NOT NULL,
+  deliverables    TEXT,
+  wishes          TEXT,
+  plan            TEXT,
+  extra           TEXT,
+  site_output_id  INTEGER,
+  handoff         TEXT,
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_messages (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id  INTEGER NOT NULL,
+  who           TEXT NOT NULL,
+  text          TEXT NOT NULL,
+  at            TEXT NOT NULL
+);
+-- Orders from a client's QR menu.
+CREATE TABLE IF NOT EXISTS orders (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  client_slug  TEXT NOT NULL,
+  number       TEXT NOT NULL,
+  items        TEXT NOT NULL,
+  total        REAL NOT NULL,
+  place        TEXT,
+  table_no     TEXT,
+  name         TEXT,
+  contact      TEXT,
+  note         TEXT,
+  status       TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key    TEXT PRIMARY KEY,
   value  TEXT

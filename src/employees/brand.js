@@ -46,6 +46,16 @@ const lum = (c) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+/** The client's own colour, made just light or dark enough to read on the background (its hue kept). */
+export function fitColour(c, ground, min = 3.2) {
+  if (contrast(c, ground) >= min) return c;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  const h = d === 0 ? 0 : mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const l = (mx + mn) / 2, s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  return readable(Math.round(h * 60 + 360) % 360, s * 100, l * 100, ground, min, lum(ground) < 0.2 ? 2 : -2);
+}
+
 export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 /** Walk a colour's lightness until it reads on the ground with at least `min` contrast. */
@@ -58,37 +68,63 @@ function readable(h, s, l, ground, min, step) {
   return step > 0 ? '#ffffff' : '#000000';
 }
 
+const FOOD = ['cafe', 'restaurant', 'bar', 'pub', 'fast_food', 'bakery', 'pastry'];
+// Hues (0-360) that make food look good: tomato, paprika, chilli, saffron, honey, cherry, caramel, pistachio.
+const APPETITE = [2, 8, 14, 22, 30, 38, 44, 350, 340, 95];
+const FOOD_GROUNDS = { dark: [20, 28, 12, 350, 200], rich: [350, 8, 22, 28, 140, 160, 215, 280], bold: [12, 22, 36, 44, 4, 100], cream: [36, 42, 28, 50, 20] };
+const OTHER_GROUNDS = { dark: [210, 230, 260, 160, 20], rich: [220, 240, 270, 300, 180, 150, 340], bold: [170, 200, 260, 320, 20, 90], cream: [30, 200, 140, 330, 50] };
+const pickFrom = (r, list) => list[Math.floor(r() * list.length)];
+function pickMood(r, food, avoid) {
+  const w = food ? { dark: 0.26, rich: 0.32, bold: 0.18, cream: 0.24 } : { dark: 0.25, rich: 0.3, bold: 0.15, cream: 0.3 };
+  const pool = Object.entries(w).filter(([m]) => !avoid.slice(0, 2).every((a) => a === m) || avoid.length < 2);
+  let x = r() * pool.reduce((s, [, v]) => s + v, 0);
+  for (const [m, v] of pool) { x -= v; if (x <= 0) return m; }
+  return pool[0][0];
+}
+
 /**
  * A full look for one business. `avoid` holds the pairing keys of recent sites, so neighbours differ.
  * Returns { look, mood, fonts, colors, radius, particles, light, note }.
  */
-export function makeBrand({ category, seed, pick = null, avoid = [] }) {
+export function makeBrand({ category, seed, pick = null, avoid = [], avoidMood = [], mood: wantMood = null }) {
   const r = rng(seed);
   const fitting = Object.entries(PAIRINGS).filter(([, p]) => p.fits.includes(category)).map(([k]) => k);
   const pool = fitting.length ? fitting : Object.keys(PAIRINGS);
   const fresh = pool.filter((k) => !avoid.includes(k));
   const look = PAIRINGS[pick] ? pick : (fresh.length ? fresh : pool)[Math.floor(r() * (fresh.length ? fresh : pool).length)];
   const p = PAIRINGS[look];
-  const [h1, h2, h3] = p.hues.map((h) => h + Math.round((r() - 0.5) * 24));
-  // Mostly dark (the cinematic hero blends into it), sometimes a warm light ground.
-  const mood = r() < 0.28 ? 'light' : 'dark';
-  const bg = mood === 'dark' ? hex(h1, 18 + r() * 22, 4 + r() * 5) : hex(h1 + 20, 30 + r() * 30, 93 + r() * 3);
-  const bg2 = mood === 'dark' ? hex(h1, 16 + r() * 18, 9 + r() * 4) : hex(h1 + 20, 25 + r() * 25, 88 + r() * 3);
-  const ink = mood === 'dark' ? readable(h1 + 15, 25, 92, bg, 12, 1) : readable(h1, 30, 12, bg, 12, -1);
-  const muted = mood === 'dark' ? readable(h1 + 10, 14, 64, bg, 4.8, 2) : readable(h1, 14, 38, bg, 4.8, -2);
-  const accentL = mood === 'dark' ? 52 + r() * 14 : 36 + r() * 10;
-  const accent = readable(h2, 55 + r() * 30, accentL, bg, 3.2, mood === 'dark' ? 2 : -2);
-  const accent2 = mood === 'dark' ? hex(h3, 60 + r() * 25, 72 + r() * 10) : hex(h3, 55 + r() * 25, 30 + r() * 10);
+  const food = FOOD.includes(category);
+  // The background: four families, so sites range from classic dark to deep colour, bold mid-tones and cream.
+  const mood = ['dark', 'rich', 'bold', 'cream'].includes(wantMood) ? wantMood : pickMood(r, food, avoidMood);
+  const groundHue = (food ? pickFrom(r, FOOD_GROUNDS[mood]) : pickFrom(r, OTHER_GROUNDS[mood])) + Math.round((r() - 0.5) * 16);
+  // Accents: for food, the colours of appetite (tomato, paprika, saffron, honey, cherry, chilli); otherwise a wide wheel.
+  const accentHue = food ? pickFrom(r, APPETITE) : (groundHue + 140 + Math.round(r() * 80)) % 360;
+  // The second colour stays in the warm family next to the first, so prices and highlights never clash.
+  const accent2Hue = food ? pickFrom(r, APPETITE.filter((h) => h !== 95 && Math.abs(h - accentHue) > 12 && Math.abs(h - accentHue) < 60)) ?? (accentHue + 25) % 360 : (accentHue + 30 + Math.round(r() * 40)) % 360;
+  const G = {
+    dark: () => [hex(groundHue, 18 + r() * 22, 4 + r() * 4), hex(groundHue, 16 + r() * 18, 9 + r() * 4)],
+    rich: () => [hex(groundHue, 45 + r() * 30, 11 + r() * 6), hex(groundHue, 40 + r() * 25, 17 + r() * 6)],
+    bold: () => [hex(groundHue, 50 + r() * 30, 40 + r() * 12), hex(groundHue, 45 + r() * 30, 34 + r() * 10)],
+    cream: () => [hex(groundHue, 45 + r() * 35, 92 + r() * 4), hex(groundHue, 40 + r() * 30, 86 + r() * 4)],
+  };
+  const [bg, bg2] = G[mood]();
+  const darkGround = lum(bg) < 0.2;
+  const ink = darkGround ? readable(groundHue + 10, 30, 94, bg, 10, 1) : readable(groundHue, 35, 12, bg, 10, -1);
+  const muted = darkGround ? readable(groundHue + 10, 18, 70, bg, 4.6, 2) : readable(groundHue, 20, 32, bg, 4.6, -2);
+  const accent = darkGround ? readable(accentHue, 75 + r() * 20, 55 + r() * 10, bg, 3.2, 2) : mood === 'bold' ? readable(accentHue, 70 + r() * 25, 88, bg, 3.2, 2) : readable(accentHue, 75 + r() * 20, 40 + r() * 8, bg, 3.2, -2);
+  const accent2 = darkGround || mood === 'bold' ? hex(accent2Hue, 75 + r() * 20, 72 + r() * 10) : hex(accent2Hue, 70 + r() * 25, 34 + r() * 8);
   const onAccent = contrast('#ffffff', accent) >= contrast('#111111', accent) ? '#ffffff' : '#111111';
   return {
     look,
     mood,
     note: p.note,
     fonts: { display: p.display, body: p.body },
-    colors: { bg, bg2, ink, muted, accent, accent2, onAccent, soft: mood === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.07)', field: mood === 'dark' ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.7)' },
+    colors: { bg, bg2, ink, muted, accent, accent2, onAccent, soft: darkGround ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)', field: darkGround ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.6)' },
+    // Colour grading for photos and the video: warm and rich for food, clean for others.
+    grade: food ? `saturate(${(1.12 + r() * 0.12).toFixed(2)}) contrast(1.06) brightness(1.02) sepia(${(0.04 + r() * 0.06).toFixed(2)})` : `saturate(${(1.02 + r() * 0.08).toFixed(2)}) contrast(1.04)`,
     radius: [4, 10, 18, 26][Math.floor(r() * 4)],
     particles: PARTICLES[category] || (r() < 0.5 ? 'none' : 'petals'),
-    light: mood === 'light' || ['dentist', 'optician', 'veterinary', 'fitness', 'car_repair', 'bicycle'].includes(category) ? 'cool' : r() < 0.85 ? 'warm' : 'none',
+    light: mood === 'cream' || ['dentist', 'optician', 'veterinary', 'fitness', 'car_repair', 'bicycle'].includes(category) ? 'cool' : r() < 0.85 ? 'warm' : 'none',
   };
 }
 

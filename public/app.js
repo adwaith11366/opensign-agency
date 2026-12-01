@@ -628,7 +628,7 @@
     destroyCharts();
     $modal.innerHTML = '';
     const { view, params } = parseHash();
-    document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === ({ package: 'projects', project: 'projects' }[view] || view)));
+    document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === ({ package: 'projects', project: 'projects', workspace: 'workspaces' }[view] || view)));
     try {
       await (VIEWS[view] || viewOverview)(params);
     } catch (err) {

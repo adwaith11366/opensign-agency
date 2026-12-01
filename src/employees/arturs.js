@@ -10,6 +10,7 @@ import { BlockedError } from '../workflow/errors.js';
 import { PROSPECT } from '../workflow/packages.js';
 import { buildProspectSites, isSiteBatch } from './prospects.js';
 import { buildCinematicSite, writeSite } from './sitebuild.js';
+import { buildWorkspace, isWorkspaceBuild } from '../workflow/workspaces.js';
 import { AGENCY_CONTEXT, SITES_DIR, clientSlugFromText, latestClientOutput, outreachLanguage, requireAi, slugify, taskContext, writeFile } from './common.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -114,6 +115,7 @@ dateEl.addEventListener('change', () => {
 export async function runArturs(task) {
   requireAi('Arturs');
   if (isSiteBatch(task)) return buildProspectSites(task);
+  if (isWorkspaceBuild(task)) return buildWorkspace(task);
   const ctx = taskContext(task);
   const redo = /^Redo: /.test(task.title) ? getOutput(Number(/Original output #(\d+)/.exec(task.description || '')?.[1])) : null;
   const redoSite = redo?.kind === 'site' ? redo : null;

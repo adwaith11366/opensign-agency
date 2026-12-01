@@ -75,7 +75,7 @@ function heroModule() {
   const frames = [];
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, FX.video ? 1.25 : 1.5);
     w = canvas.clientWidth; h = canvas.clientHeight;
     canvas.width = w * dpr; canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -132,24 +132,26 @@ function heroModule() {
     video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.preload = "auto";
     video.setAttribute("muted", ""); video.setAttribute("playsinline", "");
-    video.src = FX.video.src;
+    fetch(FX.video.src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { video.src = URL.createObjectURL(b); }).catch(() => { video = null; });
     video.addEventListener("loadeddata", () => { videoOk = true; drawn = -1; });
     video.addEventListener("error", () => { videoOk = false; video = null; });
     // Some phones load a video only after it has played once.
-    video.play().then(() => video.pause()).catch(() => {});
+    video.addEventListener("loadeddata", () => video.play().then(() => video.pause()).catch(() => {}), { once: true });
   }
   function drawVideo(p, t) {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw) return;
     const want = Math.min(video.duration - 0.05, p * video.duration);
-    if (!video.seeking && Math.abs(video.currentTime - want) > 0.02) video.currentTime = want;
+    if (!video.seeking && Math.abs(video.currentTime - want) > 1 / 30) video.currentTime = want;
     // A slow push-in on top of the clip's own movement, plus a little handheld drift.
     const s = Math.max(w / vw, h / vh) * (1.04 + ease(p) * (FX.video.push ?? 0.12));
     const f = FX.video.focus || [0.5, 0.5];
     const iw = vw * s, ih = vh * s;
     let x = w / 2 - f[0] * iw + (0.5 - f[0]) * iw * 0.0, y = h / 2 - f[1] * ih;
     x = Math.min(0, Math.max(w - iw, x)); y = Math.min(0, Math.max(h - ih, y));
+    if (FX.grade) ctx.filter = FX.grade;
     ctx.drawImage(video, x + Math.sin(t * 0.7) * 2, y + Math.cos(t * 0.53) * 1.5, iw, ih);
+    ctx.filter = "none";
     scene.finish(ctx, w, h, p);
   }
 
@@ -674,11 +676,15 @@ function loaderModule() {
   img.src = HERO_SCENE.shot1.src;
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => bump(60));
   const start = performance.now();
-  const MAX_WAIT = 4000;
+  const MAX_WAIT = 1800;
+  // A visitor who starts scrolling is never held by the counter.
+  const skip = () => bump(100);
+  ["wheel", "touchstart", "keydown", "pointerdown"].forEach((ev) => window.addEventListener(ev, skip, { once: true, passive: true }));
 
   (function tick(now) {
     if (now - start > MAX_WAIT) bump(100);
     if (target >= 85 && now - start > 900) bump(100);
+    if (target === 100) shown = Math.max(shown, 92);
     shown += (target - shown) * 0.08;
     if (target === 100 && shown > 99.4) shown = 100;
     count.textContent = Math.floor(shown);
@@ -704,6 +710,7 @@ function smoothScrollModule() {
   window.addEventListener("wheel", (e) => {
     if (e.ctrlKey || e.defaultPrevented) return;
     if (e.target.closest && e.target.closest("[data-native-scroll], textarea, select")) return;
+    if (e.deltaMode === 0 && Math.abs(e.deltaY) < 50) return;
     e.preventDefault();
     if (!running) target = current = window.scrollY;
     const delta = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
@@ -802,7 +809,8 @@ function processModule() {
   function measure() {
     // Section height = the sideways distance + one screen, so the pin lasts exactly as long as the slide
     const distance = Math.max(0, track.scrollWidth - window.innerWidth + 80);
-    section.style.height = distance + window.innerHeight + "px";
+    // Shorter than the slide itself, so the cards move a little faster and the page is held less long.
+    section.style.height = distance * 0.65 + window.innerHeight + "px";
     return distance;
   }
   let distance = measure();

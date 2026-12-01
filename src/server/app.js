@@ -27,6 +27,8 @@ import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
 import { GROUPS, GROUP_OF, VIDEOS, addPhoto, addedPhotos, hideLibraryPhoto, libraryGroup, mediaFile, removePhoto } from '../photos/library.js';
 import { getDetails, saveDetails } from '../employees/sitebuild.js';
+import QRCode from 'qrcode';
+import { WorkspaceError, approveBuild, ensureWorkspace, finalTouch, getWorkspace, listOrders, listWorkspaces, placeOrder, proposePlan, publishWorkspace, say, setOrderStatus, updateWorkspace } from '../workflow/workspaces.js';
 
 const PUBLIC_DIR = resolve('public');
 export const LEAD_STATUSES = ['New', 'Preparing', 'Draft ready', 'Approved to send', 'Contacted', 'Replied', 'Interested', 'Follow up later', 'Not interested', 'No need found', 'Do not contact', 'Dismissed', 'Won'];
@@ -57,7 +59,7 @@ export function createApp() {
     try {
       await fn(req, res);
     } catch (err) {
-      const status = err instanceof TaskError || err instanceof ApprovalError || err instanceof MailError || err instanceof WebsiteError ? 400 : 500;
+      const status = err instanceof TaskError || err instanceof ApprovalError || err instanceof MailError || err instanceof WebsiteError || err instanceof WorkspaceError ? 400 : 500;
       if (status === 500) console.error(err);
       res.status(status).json({ error: err.message });
     }
@@ -112,6 +114,11 @@ export function createApp() {
     next();
   });
   app.post('/api/public/booking/:slug', rateLimit('booking', 10, 600000));
+  app.post('/api/public/order/:slug', rateLimit('order', 15, 600000));
+  app.post('/api/public/order/:slug', wrap((req, res) => {
+    if (!/^[a-z0-9-]+$/.test(req.params.slug)) return res.status(404).json({ error: 'Unknown menu' });
+    res.json(placeOrder(req.params.slug, req.body || {}));
+  }));
   app.post('/api/public/chat/:slug', rateLimit('chat', 20, 600000));
   app.get('/widget/chatbot.js', (req, res) => res.sendFile(join(PUBLIC_DIR, 'widget', 'chatbot.js')));
   app.post('/api/public/booking/:slug', wrap((req, res) => {
@@ -298,6 +305,36 @@ export function createApp() {
     if (!l) return res.status(404).json({ error: 'Not found' });
     try { res.json(saveDetails(l.id, req.body || {})); } catch (err) { res.status(400).json({ error: err.message }); }
   }));
+
+  // Workspaces: the client's own project, built only after the Boss approves.
+  app.get('/api/workspaces', wrap((req, res) => res.json(listWorkspaces())));
+  app.post('/api/workspaces', wrap((req, res) => res.status(201).json(ensureWorkspace(Number(req.body?.leadId)))));
+  app.get('/api/workspaces/:id', wrap((req, res) => {
+    const w = getWorkspace(Number(req.params.id));
+    if (!w) return res.status(404).json({ error: 'Not found' });
+    res.json(w);
+  }));
+  app.put('/api/workspaces/:id', wrap((req, res) => res.json(updateWorkspace(Number(req.params.id), req.body || {}))));
+  app.post('/api/workspaces/:id/message', wrap((req, res) => {
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'Write something first' });
+    say(Number(req.params.id), 'Boss', text);
+    res.json(getWorkspace(Number(req.params.id)));
+  }));
+  app.post('/api/workspaces/:id/plan', wrap(async (req, res) => res.json(await proposePlan(Number(req.params.id)))));
+  app.post('/api/workspaces/:id/approve', wrap((req, res) => res.json(approveBuild(Number(req.params.id)))));
+  app.post('/api/workspaces/:id/final', wrap((req, res) => res.json(finalTouch(Number(req.params.id)))));
+  app.post('/api/workspaces/:id/publish', wrap((req, res) => res.json(publishWorkspace(Number(req.params.id)))));
+  // The QR code for the client's menu (a table number makes a code for that table).
+  app.get('/api/workspaces/:id/qr.svg', wrap(async (req, res) => {
+    const w = getWorkspace(Number(req.params.id));
+    if (!w?.extra?.slug) return res.status(404).json({ error: 'Build it first' });
+    const t = String(req.query.t || '').replace(/\D/g, '').slice(0, 4);
+    const url = `${(process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '')}/sites/${w.extra.slug}/menu.html${t ? `?t=${t}` : ''}`;
+    res.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 2, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } }));
+  }));
+  app.get('/api/orders', wrap((req, res) => res.json(listOrders(req.query.site))));
+  app.post('/api/orders/:id/status', wrap((req, res) => res.json(setOrderStatus(Number(req.params.id), req.body?.status))));
 
   app.get('/api/websites', wrap((req, res) => res.json(listWebsites())));
   app.put('/api/websites/:id', wrap((req, res) => res.json(editWebsite(Number(req.params.id), req.body || {}))));
