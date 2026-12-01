@@ -86,6 +86,7 @@ function net(t) {
     const answer = props.categories ? { categories: ['cafe'], district: 'Riga', count: 10 }
       : props.heroTitle ? { eyebrow: 'Cafe · Testa iela', heroTitle: words, heroSub: 'Coffee and cake.', heroLate: 'Come in.', heroButton: 'See the menu', marquee1: ['Coffee', 'Cake', 'Tea'], marquee2: ['Riga', 'Testa iela', 'Daily'], storyHead: 'A cafe on Testa iela.', storyLead: 'Coffee and cake. Open on weekdays.', typewriter: ['Coffee.', 'Cake.'], processEyebrow: 'A visit', processHead: 'Four steps.', process: two('Step'), signaturesHead: 'Four things.', signatures: two('Coffee'), menuHead: 'The menu.', trailHead: 'Look around.', reserveHead: 'Save a seat.', reserveLead: 'Pick a time.', visitHead: 'Come by.', sampleMenu: [{ category: 'Coffee', items: [{ name: 'Espresso', desc: 'Short and strong.', tags: [] }] }] }
         : props.items?.items?.properties?.email ? { items: ids.map((id) => ({ lead_id: id, subject: 'A demo for you', email: 'Hello, see DEMO_LINK', message: 'Hi DEMO_LINK' })) }
+          : props.questions ? { summary: 'A site with their menu and a catering section.', order: ['story', 'menu', 'signatures', 'reserve'], hidden: ['trail'], custom: [{ title: 'Catering', eyebrow: 'For offices', kind: 'list', nav: 'Catering', text: '', items: [{ title: 'Office lunch', text: 'For teams of ten or more.' }] }], questions: ['How many people can you cater for?'] }
           : props.looks ? { looks: ids.map((id) => ({ lead_id: id, look: 'brunch', reason: 'it fits' })) }
             : props.reply ? { reply: 'We open at 08:00.', booking_complete: true, name: 'A', contact: 'a@b.lv', when: 'today', party_size: '2' }
               : props.intent ? janis : {};
@@ -227,6 +228,53 @@ test('any task about businesses starts the workflow, whoever gets it; other work
   for (const [agent, title] of [['Elina', 'Write 3 LinkedIn posts about cafes'], ['Oskars', 'Check 5 cafe websites'], ['Mara', 'Find 10 cafes and write 3 LinkedIn posts'], ['Liva', 'Brand kit for a cafe'], ['Andris', 'Find 10 cafes'], ['Mara', 'Daily brief']]) assert.equal(go(agent, title), null, title);
   assert.equal(go('Elina', 'Find 10 cafes', { parentTaskId: 'OS-0001' }), null);
   assert.equal(go('Elina', 'Find 10 cafes', { assignedBy: 'Mara' }), null);
+});
+
+test('a client workspace: nothing is built before approval, then their site, QR menu and real orders', async (t) => {
+  net(t);
+  const ws = await import('../src/workflow/workspaces.js');
+  const { saveDetails } = await import('../src/employees/sitebuild.js');
+  const { addPhoto } = await import('../src/photos/library.js');
+  const lead = pack().find((x) => x.lead.name === 'Duo Test').lead;
+  const w = ws.ensureWorkspace(lead.id);
+  assert.equal(w.status, 'Collecting');
+  saveDetails(lead.id, { menu: [{ category: 'Coffee', items: [{ name: 'Espresso', desc: 'Short', price: '2.5' }, { name: 'Latte', price: '3.8' }] }] });
+  addPhoto({ leadId: lead.id, role: 'menu', alt: 'Espresso', dataUrl: 'data:image/jpeg;base64,/9j/AAAA', source: 'owner' });
+  addPhoto({ leadId: lead.id, role: 'interior', alt: 'Room', dataUrl: 'data:image/jpeg;base64,/9j/AAAA', source: 'owner' });
+  ws.updateWorkspace(w.id, { deliverables: { website: true, landing: true, ordering: true }, wishes: { colors: ['#c8102e'], style: 'cream', notes: 'They want catering for offices.' } });
+  assert.throws(() => ws.approveBuild(w.id), /plan first/);
+  assert.equal(listTasks({ q: 'Build the client project' }).length, 0);
+  const planned = await ws.proposePlan(w.id);
+  assert.equal(planned.status, 'Plan ready');
+  assert.deepEqual(planned.plan.custom.map((s) => s.id), ['x1']);
+  assert.ok(planned.plan.order.includes('x1'));
+  const task = ws.approveBuild(w.id);
+  assert.equal(ws.getWorkspace(w.id).status, 'Building');
+  await drain();
+  assert.equal(getTask(task.task_id).status, 'Completed', getTask(task.task_id).blocked_reason);
+  const r = ws.getWorkspace(w.id);
+  assert.equal(r.status, 'Review');
+  const read = (p) => readFileSync(join(SITES_DIR, r.extra.slug, p.split('/').pop()), 'utf8');
+  const site = read(r.previews.website);
+  assert.match(site, /Catering/);
+  assert.match(site, /Office lunch/);
+  assert.match(site, /--accent:#c8102e/);
+  assert.ok(!site.includes('id="trail"'));
+  assert.match(site, /"price":2\.5/);
+  const menu = read(r.previews.menu);
+  assert.match(menu, /\/media\/\d+/); // the dish photo
+  assert.match(menu, /Try a demo order/);
+  assert.ok(read(r.previews.landing).includes('Catering'));
+  assert.throws(() => ws.placeOrder(r.extra.slug, { items: [{ id: '0-0', q: 1 }], name: 'Anna' }), /not open/);
+  assert.match(ws.finalTouch(w.id).text, /They want catering for offices/);
+  const pub = ws.publishWorkspace(w.id);
+  assert.equal(pub.status, 'Published');
+  assert.ok(!readFileSync(join(SITES_DIR, r.extra.slug, 'menu.html'), 'utf8').includes('Demo menu'));
+  // Prices come from the published menu, not from the visitor.
+  const o = ws.placeOrder(r.extra.slug, { items: [{ id: '0-0', q: 2 }, { id: '0-1', q: 1 }, { id: '9-9', q: 5 }], name: 'Anna', where: 'table', table: '4', price: 0 });
+  assert.equal(o.total, 8.8);
+  assert.equal(ws.listOrders(r.extra.slug)[0].table_no, '4');
+  assert.throws(() => ws.placeOrder(r.extra.slug, { items: [], name: 'Anna' }), /empty/);
 });
 
 test('"no thanks" takes the demo offline', async (t) => {

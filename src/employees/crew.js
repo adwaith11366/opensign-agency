@@ -33,6 +33,7 @@ export async function chooseLooks(task) {
   const todo = leadsOf(task).filter((l) => !has(l.id, 'look'));
   // The font pairs used by the last few sites, so the next ones look different.
   const recent = db.prepare("SELECT body FROM outputs WHERE kind = 'look' ORDER BY id DESC LIMIT 6").all().map((r) => { try { return JSON.parse(r.body).look; } catch { return null; } }).filter(Boolean);
+  const moods = db.prepare("SELECT body FROM outputs WHERE kind = 'look' ORDER BY id DESC LIMIT 4").all().map((r) => { try { return JSON.parse(r.body).brand?.mood; } catch { return null; } }).filter(Boolean);
   let picked = {};
   if (todo.length && aiAvailable()) {
     try {
@@ -46,10 +47,11 @@ export async function chooseLooks(task) {
   }
   for (const l of todo) {
     const want = picked[l.id]?.look;
-    const brand = makeBrand({ category: l.category, seed: `${l.id}:${l.name}`, pick: want && PAIRINGS[want] ? want : null, avoid: recent });
+    const brand = makeBrand({ category: l.category, seed: `${l.id}:${l.name}`, pick: want && PAIRINGS[want] ? want : null, avoid: recent, avoidMood: moods });
     recent.unshift(brand.look);
+    moods.unshift(brand.mood);
     const reason = picked[l.id]?.reason || `${PAIRINGS[brand.look].note} suits a ${String(l.category || 'business').replace(/_/g, ' ')}`;
-    addOutput({ task_id: task.task_id, agent: 'Liva', kind: 'look', title: `Look for ${l.name}: ${brand.fonts.display} and ${brand.fonts.body}, ${brand.mood}`, body: JSON.stringify({ look: brand.look, reason, brand }), lead_id: l.id, client_slug: prospectSlug(l), status: 'approved' });
+    addOutput({ task_id: task.task_id, agent: 'Liva', kind: 'look', title: `Look for ${l.name}: ${brand.fonts.display} and ${brand.fonts.body}, ${brand.mood} ${brand.colors.bg} with ${brand.colors.accent}`, body: JSON.stringify({ look: brand.look, reason, brand }), lead_id: l.id, client_slug: prospectSlug(l), status: 'approved' });
   }
   const next = nextStage(task, 'Arturs');
   return { summary: `Chose the look for ${todo.length} demo website(s). ${next ? `Arturs builds them now (${next.task_id}).` : ''}`, outputLink: link(task) };

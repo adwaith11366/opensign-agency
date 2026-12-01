@@ -18,6 +18,16 @@ export function isPrivateAddress(ip) {
   return v === '::' || v === '::1' || /^f[cd]/.test(v) || /^fe[89ab]/.test(v);
 }
 
+/** The readable text of a business's own public page (one visit), or null. */
+export async function readPage(url) {
+  const u = cleanUrl(url);
+  if (!u || isSocial(u)) return null;
+  const p = await get(u);
+  if (p.status >= 400) return null;
+  const text = p.html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<nav[\s\S]*?<\/nav>/gi, ' ').replace(/<br\s*\/?>|<\/(p|li|h\d|tr|div)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  return text.length > 80 ? { url: p.url, text: text.slice(0, 6000) } : null;
+}
+
 /** GET a public web page, following at most 4 redirects and never reaching private addresses. */
 async function get(url) {
   for (let hop = 0; hop < 5; hop++) {

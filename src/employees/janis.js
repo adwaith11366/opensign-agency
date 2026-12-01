@@ -9,6 +9,7 @@ import { conversation } from '../workflow/mailbox.js';
 import { BlockedError } from '../workflow/errors.js';
 import { isFollowupBatch, writeFollowups } from './crew.js';
 import { dropDemos } from '../workflow/websites.js';
+import { ensureWorkspace } from '../workflow/workspaces.js';
 import { redoOf, reviseMessage } from './revise.js';
 import { AGENCY_CONTEXT, bossName, outreachLanguage, requireAi, slugify } from './common.js';
 
@@ -110,23 +111,22 @@ Draft our answer (language: the owner's language, otherwise ${outreachLanguage()
   const done = (s) => ({ summary: `${business}: ${s} Reply drafted for approval.`, outputLink: link });
   const hand = (agent, title, description) => createTask({ title, description, agent, priority: task.priority, assignedBy: 'Janis', parentTaskId: task.task_id, leadId: lead?.id }).task_id;
 
-  if (out.intent === 'changes') {
-    const site = db.prepare("SELECT 1 FROM outputs WHERE client_slug = ? AND kind = 'site' LIMIT 1").get(slug);
-    if (!site) return done(`asked for changes, but there is no demo yet. ${out.summary}`);
-    const id = hand('Arturs', `Change the demo site for ${business}`, `The owner asked for these changes: ${out.requested_changes || out.summary}`);
-    return done(`asked for changes. ${id} handed to Arturs; the new page waits for your approval.`);
-  }
-  if (out.intent === 'accepted') return done('is happy with the demo. The next step, price and handover, is yours.');
+  // A client who wants something from us gets a workspace, where the Boss plans and approves the build.
+  const ws = lead && !test && ['yes', 'details', 'changes', 'accepted'].includes(out.intent) ? ensureWorkspace(lead.id, { who: 'Janis', text: `${business} replied (${out.intent}): ${out.summary}${out.requested_changes ? ` Changes asked for: ${out.requested_changes}` : ''}` }) : null;
+  const wsNote = ws ? ` Their workspace (${ws.id}) has it; nothing is built until you approve there.` : '';
+  if (out.intent === 'changes') return done(`asked for changes: ${out.requested_changes || out.summary}.${wsNote}`);
+  if (out.intent === 'accepted') return done(`is happy with the demo. The next step, price and handover, is yours.${wsNote}`);
 
   const r = out.requirements;
   const enough = [...r.wants, ...r.pages, ...r.items].filter((x) => x.trim()).length > 0;
-  if (out.intent === 'yes' || (out.intent === 'details' && !enough)) return done('said yes. Asking what they need before anything is built.');
+  if (out.intent === 'yes' || (out.intent === 'details' && !enough)) return done(`said yes. Asking what they need before anything is built.${wsNote}`);
   if (out.intent !== 'details') return done(`${out.intent}. ${out.summary}`);
 
   addOutput({ task_id: task.task_id, agent: 'Janis', kind: 'brief', title: `Requirements brief: ${business}`, body: JSON.stringify({ business, ...r, missing_info: out.missing_info }, null, 2), lead_id: lead?.id ?? null, client_slug: slug, status: 'approved' });
-  const kit = db.prepare("SELECT status FROM outputs WHERE client_slug = ? AND kind = 'brand_kit' ORDER BY id DESC LIMIT 1").get(slug);
   const gaps = out.missing_info.length ? ` Still missing: ${out.missing_info.join(', ')}.` : '';
-  if (kit) return done(`sent more details; the brief is updated.${gaps}`);
-  const id = hand('Liva', `Brand kit for ${business}`, `Make the brand kit for ${business} from the requirements brief written in ${task.task_id}.`);
-  return done(`said what they want. Brief written and ${id} handed to Liva.${gaps}`);
+  if (!ws) {
+    const id = hand('Liva', `Brand kit for ${business}`, `Make the brand kit for ${business} from the requirements brief written in ${task.task_id}.`);
+    return done(`said what they want. Brief written and ${id} handed to Liva.${gaps}`);
+  }
+  return done(`said what they want. Brief written.${gaps}${wsNote}`);
 }

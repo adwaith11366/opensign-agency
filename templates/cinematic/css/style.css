@@ -73,7 +73,7 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
    MODULE: Scroll-scrubbed hero
    Height of .hero controls how long the animation lasts.
    ========================================================== */
-.hero { height: 400vh; position: relative; }
+.hero { height: 260vh; position: relative; }
 .hero__sticky { position: sticky; top: 0; height: 100vh; overflow: hidden; }
 .hero__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hero__shade {
@@ -348,3 +348,18 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 .sample-note { color: var(--muted); font-size: 14px; margin: -30px 0 34px; }
 .photo-credit a { text-decoration: underline; }
 @media (max-width: 600px) { .concept { left: 12px; right: 84px; transform: none; max-width: none; border-radius: 14px; } }
+
+/* Colour grading chosen for the business (warmer and richer for food). */
+.photo-reveal img, .process__card img, .social__grid img, .reserve__photo img { filter: var(--grade, none); }
+/* Over the opening video or photo, text is always light, whatever the page colours are. */
+.hero__content, .hero__late, .hero .display, .scroll-hint { color: #f7f2ea; }
+.hero__sub { color: rgba(247, 242, 234, 0.9); }
+.nav:not(.is-scrolled), .nav:not(.is-scrolled) a:not(.btn) { color: #f7f2ea; }
+.nav:not(.is-scrolled) .nav__links a { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45); }
+/* Sections a client asked for. */
+.custom-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px; }
+.custom-list h3 { font-family: var(--font-display); font-size: 26px; font-weight: 400; margin: 6px 0; }
+.custom-list p { color: var(--muted); margin: 0; }
+.custom-faq details { border-bottom: 1px solid var(--line); padding: 16px 0; }
+.custom-faq summary { cursor: pointer; font-size: 19px; }
+.custom-faq p { color: var(--muted); }
