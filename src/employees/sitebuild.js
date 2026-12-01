@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { arr, generateJson, obj, str } from '../ai/index.js';
 import { db, nowIso } from '../db/index.js';
 import { getLead, updateLead } from '../db/records.js';
-import { pickPhotos } from '../photos/library.js';
+import { pickPhotos, pickVideo } from '../photos/library.js';
 import { makeBrand } from './brand.js';
 import { profileFor, renderCinematic, templateHours } from './cinematic.js';
 import { SITES_DIR, outreachLanguage, writeFile } from './common.js';
@@ -119,6 +119,8 @@ export async function buildCinematicSite(lead, opts = {}) {
   const seed = opts.newLook || opts.newPhotos ? `${lead.id}:${Date.now()}` : lead.id;
   const brand = prev && !opts.newLook ? prev.brand : opts.newLook ? makeBrand({ category: lead.category, seed, avoid: [prev?.brand?.look].filter(Boolean) }) : brandFor(lead);
   const pics = prev?.photos && !opts.newPhotos ? { photos: prev.photos, credits: prev.credits, sources: prev.sources } : pickPhotos({ category: lead.category, leadId: lead.id, seed });
+  // The opening video: kept on a rebuild unless new photos are asked for.
+  const video = prev && !opts.newPhotos && prev.video !== undefined ? prev.video : pickVideo({ category: lead.category, cuisine: tags.cuisine, leadId: lead.id, seed });
   const copy = prev?.copy && !opts.change && !opts.extra && !opts.rewrite ? prev.copy : await writeCopy(lead, { tags: usefulTags(tags), details, extra: opts.extra, previous: prev?.copy, change: opts.change });
   const prof = profileFor(lead.category);
   const menu = details.menu.length ? details.menu : (copy.sampleMenu || prev?.menu || []).slice(0, 4).map((c) => ({ category: c.category, items: c.items.slice(0, 6).map((i) => ({ name: i.name, desc: i.desc, price: null, tags: i.tags || [] })) }));
@@ -142,9 +144,10 @@ export async function buildCinematicSite(lead, opts = {}) {
     menuSample: !details.menu.length,
     reviews: details.reviews,
     facts: { ...chatFacts(tags, details), ...(prev?.facts || {}) },
-    photos: pics.photos,
+    photos: video?.poster ? { ...pics.photos, hero: { ...pics.photos.hero, shot1: { src: video.poster, focus: video.focus || [0.5, 0.5], steam: [0.5, 0.45] } } } : pics.photos,
+    video,
     credits: pics.credits,
-    sources: [...(pics.sources || []), ...(details.story || []).map((s) => ({ fact: s.fact, source: s.source })), { fact: 'name, address, phone, hours, services', source: `OpenStreetMap ${lead.source_ref || ''}, read ${nowIso().slice(0, 10)}` }],
+    sources: [...(pics.sources || []), ...(video ? [{ src: video.src, by: video.by, source: video.source, licence: video.licence }] : []), ...(details.story || []).map((s) => ({ fact: s.fact, source: s.source })), { fact: 'name, address, phone, hours, services', source: `OpenStreetMap ${lead.source_ref || ''}, read ${nowIso().slice(0, 10)}` }],
     labels: prof.labels,
     builtAt: nowIso(),
   };

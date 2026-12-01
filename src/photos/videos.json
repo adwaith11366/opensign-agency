@@ -1,0 +1,508 @@
+[
+ {
+  "file": "coffee-6769788",
+  "group": "coffee",
+  "id": "6769788",
+  "by": "K",
+  "seconds": 8,
+  "subject": "espresso dripping",
+  "source": "https://www.pexels.com/video/6769788/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.76,
+   0.5
+  ]
+ },
+ {
+  "file": "coffee-6769791",
+  "group": "coffee",
+  "id": "6769791",
+  "by": "K",
+  "seconds": 8,
+  "subject": "latte art",
+  "source": "https://www.pexels.com/video/6769791/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "coffee-27810938",
+  "group": "coffee",
+  "id": "27810938",
+  "by": "Patrick",
+  "seconds": 8,
+  "subject": "espresso pouring",
+  "source": "https://www.pexels.com/video/27810938/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "bakery-6516822",
+  "group": "bakery",
+  "id": "6516822",
+  "by": "FU GUYI",
+  "seconds": 8,
+  "subject": "croissants baking",
+  "source": "https://www.pexels.com/video/6516822/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "bakery-8190714",
+  "group": "bakery",
+  "id": "8190714",
+  "by": "ROMAN ODINTSOV",
+  "seconds": 8,
+  "subject": "kneading dough",
+  "source": "https://www.pexels.com/video/8190714/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "restaurant-7818021",
+  "group": "restaurant",
+  "id": "7818021",
+  "by": "Mario Schafer",
+  "seconds": 8,
+  "subject": "flambe lamb chops",
+  "source": "https://www.pexels.com/video/7818021/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "restaurant-8626681",
+  "group": "restaurant",
+  "id": "8626681",
+  "by": "Kampus Production",
+  "seconds": 8,
+  "subject": "chef torch flambe",
+  "source": "https://www.pexels.com/video/8626681/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "restaurant-3209830",
+  "group": "restaurant",
+  "id": "3209830",
+  "by": "Pressmaster",
+  "seconds": 8,
+  "subject": "steak on charcoal",
+  "source": "https://www.pexels.com/video/3209830/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "restaurant-3769033",
+  "group": "restaurant",
+  "id": "3769033",
+  "by": "Taryn Elliott",
+  "seconds": 8,
+  "subject": "broth poured",
+  "source": "https://www.pexels.com/video/3769033/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.6,
+   0.5
+  ]
+ },
+ {
+  "file": "pasta-8107806",
+  "group": "pasta",
+  "id": "8107806",
+  "by": "MART PRODUCTION",
+  "seconds": 8,
+  "subject": "pasta served",
+  "source": "https://www.pexels.com/video/8107806/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "pizza-6176587",
+  "group": "pizza",
+  "id": "6176587",
+  "by": "Denys Gromov",
+  "seconds": 6.3,
+  "subject": "pizzas baking",
+  "source": "https://www.pexels.com/video/6176587/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "pizza-39235626",
+  "group": "pizza",
+  "id": "39235626",
+  "by": "Ali Jafar",
+  "seconds": 5.2,
+  "subject": "oven flames",
+  "source": "https://www.pexels.com/video/39235626/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "burger-8522934",
+  "group": "burger",
+  "id": "8522934",
+  "by": "RDNE Stock project",
+  "seconds": 7.1,
+  "subject": "burgers grilling",
+  "source": "https://www.pexels.com/video/8522934/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "burger-34556296",
+  "group": "burger",
+  "id": "34556296",
+  "by": "Caleb Oquendo",
+  "seconds": 8,
+  "subject": "cheeseburgers",
+  "source": "https://www.pexels.com/video/34556296/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "burger-7490594",
+  "group": "burger",
+  "id": "7490594",
+  "by": "Engin Akyurt",
+  "seconds": 8,
+  "subject": "crispy fries",
+  "source": "https://www.pexels.com/video/7490594/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "asian-31387591",
+  "group": "asian",
+  "id": "31387591",
+  "by": "Ali Alcántara",
+  "seconds": 8,
+  "subject": "steaming ramen",
+  "source": "https://www.pexels.com/video/31387591/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "asian-2620043",
+  "group": "asian",
+  "id": "2620043",
+  "by": "Engin Akyurt",
+  "seconds": 8,
+  "subject": "wok stir fry",
+  "source": "https://www.pexels.com/video/2620043/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "asian-6645787",
+  "group": "asian",
+  "id": "6645787",
+  "by": "RDNE Stock project",
+  "seconds": 8,
+  "subject": "sashimi",
+  "source": "https://www.pexels.com/video/6645787/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "kebab-5528189",
+  "group": "kebab",
+  "id": "5528189",
+  "by": "sadiq Padela",
+  "seconds": 8,
+  "subject": "shawarma grill",
+  "source": "https://www.pexels.com/video/5528189/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "kebab-35007854",
+  "group": "kebab",
+  "id": "35007854",
+  "by": "Salim Da",
+  "seconds": 7.6,
+  "subject": "kebabs on charcoal",
+  "source": "https://www.pexels.com/video/35007854/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "bar-19229595",
+  "group": "bar",
+  "id": "19229595",
+  "by": "Matheus Bertelli",
+  "seconds": 8,
+  "subject": "bartender cocktail",
+  "source": "https://www.pexels.com/video/19229595/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "bar-38683328",
+  "group": "bar",
+  "id": "38683328",
+  "by": "K",
+  "seconds": 8,
+  "subject": "craft beer pouring",
+  "source": "https://www.pexels.com/video/38683328/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "bar-19826636",
+  "group": "bar",
+  "id": "19826636",
+  "by": "Kmeel.com Videos",
+  "seconds": 8,
+  "subject": "red wine pouring",
+  "source": "https://www.pexels.com/video/19826636/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.4,
+   0.5
+  ]
+ },
+ {
+  "file": "dessert-34687496",
+  "group": "dessert",
+  "id": "34687496",
+  "by": "Naresh Babu",
+  "seconds": 8,
+  "subject": "flowing chocolate",
+  "source": "https://www.pexels.com/video/34687496/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "dessert-5657498",
+  "group": "dessert",
+  "id": "5657498",
+  "by": "ROMAN ODINTSOV",
+  "seconds": 8,
+  "subject": "gelato scoop",
+  "source": "https://www.pexels.com/video/5657498/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "dessert-35667874",
+  "group": "dessert",
+  "id": "35667874",
+  "by": "Sururi Ballıdağ Director",
+  "seconds": 8,
+  "subject": "decorated pastries",
+  "source": "https://www.pexels.com/video/35667874/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "beauty-29256985",
+  "group": "beauty",
+  "id": "29256985",
+  "by": "Michał Drewnicki",
+  "seconds": 8,
+  "subject": "haircut scissors",
+  "source": "https://www.pexels.com/video/29256985/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "beauty-9737935",
+  "group": "beauty",
+  "id": "9737935",
+  "by": "K",
+  "seconds": 8,
+  "subject": "barber",
+  "source": "https://www.pexels.com/video/9737935/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.45,
+   0.5
+  ]
+ },
+ {
+  "file": "beauty-4783391",
+  "group": "beauty",
+  "id": "4783391",
+  "by": "Artem Podrez",
+  "seconds": 8,
+  "subject": "nail polish",
+  "source": "https://www.pexels.com/video/4783391/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.5,
+   0.5
+  ]
+ },
+ {
+  "file": "beauty-6629856",
+  "group": "beauty",
+  "id": "6629856",
+  "by": "kaboompics",
+  "seconds": 8,
+  "subject": "spa massage",
+  "source": "https://www.pexels.com/video/6629856/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "florist-3805783",
+  "group": "florist",
+  "id": "3805783",
+  "by": "Lina Fresco",
+  "seconds": 8,
+  "subject": "florist arranging",
+  "source": "https://www.pexels.com/video/3805783/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.45,
+   0.55
+  ]
+ },
+ {
+  "file": "florist-31916185",
+  "group": "florist",
+  "id": "31916185",
+  "by": "K",
+  "seconds": 8,
+  "subject": "bouquet",
+  "source": "https://www.pexels.com/video/31916185/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "fitness-37281136",
+  "group": "fitness",
+  "id": "37281136",
+  "by": "Dishant Babariya",
+  "seconds": 8,
+  "subject": "weight stack",
+  "source": "https://www.pexels.com/video/37281136/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "fitness-6053511",
+  "group": "fitness",
+  "id": "6053511",
+  "by": "Алексей Мазаев",
+  "seconds": 8,
+  "subject": "dumbbells",
+  "source": "https://www.pexels.com/video/6053511/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.35,
+   0.5
+  ]
+ },
+ {
+  "file": "fitness-6448029",
+  "group": "fitness",
+  "id": "6448029",
+  "by": "Ivan S",
+  "seconds": 8,
+  "subject": "yoga",
+  "source": "https://www.pexels.com/video/6448029/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "health-6763242",
+  "group": "health",
+  "id": "6763242",
+  "by": "Pavel Danilyuk",
+  "seconds": 8,
+  "subject": "dental clinic",
+  "source": "https://www.pexels.com/video/6763242/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "health-5995502",
+  "group": "health",
+  "id": "5995502",
+  "by": "Pavel Danilyuk",
+  "seconds": 6,
+  "subject": "eyeglasses on chart",
+  "source": "https://www.pexels.com/video/5995502/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "repair-8986894",
+  "group": "repair",
+  "id": "8986894",
+  "by": "Artem Podrez",
+  "seconds": 8,
+  "subject": "engine workshop",
+  "source": "https://www.pexels.com/video/8986894/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.55,
+   0.5
+  ]
+ },
+ {
+  "file": "repair-6333025",
+  "group": "repair",
+  "id": "6333025",
+  "by": "kaboompics",
+  "seconds": 8,
+  "subject": "bicycle maintenance",
+  "source": "https://www.pexels.com/video/6333025/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "shop-7669196",
+  "group": "shop",
+  "id": "7669196",
+  "by": "MART PRODUCTION",
+  "seconds": 8,
+  "subject": "clothing racks",
+  "source": "https://www.pexels.com/video/7669196/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "shop-39307640",
+  "group": "shop",
+  "id": "39307640",
+  "by": "Sururi Ballıdağ Director",
+  "seconds": 8,
+  "subject": "handmade bags",
+  "source": "https://www.pexels.com/video/39307640/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "pet-7603588",
+  "group": "pet",
+  "id": "7603588",
+  "by": "G media",
+  "seconds": 8,
+  "subject": "tabby cat",
+  "source": "https://www.pexels.com/video/7603588/",
+  "licence": "Pexels licence",
+  "focus": [
+   0.62,
+   0.45
+  ]
+ },
+ {
+  "file": "pet-15540591",
+  "group": "pet",
+  "id": "15540591",
+  "by": "khanhhoangminh",
+  "seconds": 8,
+  "subject": "puppies",
+  "source": "https://www.pexels.com/video/15540591/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "hotel-7507165",
+  "group": "hotel",
+  "id": "7507165",
+  "by": "cottonbro studio",
+  "seconds": 8,
+  "subject": "hotel room",
+  "source": "https://www.pexels.com/video/7507165/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "hotel-7131833",
+  "group": "hotel",
+  "id": "7131833",
+  "by": "KATRIN BOLOVTSOVA",
+  "seconds": 8,
+  "subject": "croissant morning in bed",
+  "source": "https://www.pexels.com/video/7131833/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "tattoo-4125737",
+  "group": "tattoo",
+  "id": "4125737",
+  "by": "cottonbro studio",
+  "seconds": 8,
+  "subject": "tattoo studio",
+  "source": "https://www.pexels.com/video/4125737/",
+  "licence": "Pexels licence"
+ },
+ {
+  "file": "tattoo-7030905",
+  "group": "tattoo",
+  "id": "7030905",
+  "by": "Antoni Shkraba",
+  "seconds": 8,
+  "subject": "tattoo inking",
+  "source": "https://www.pexels.com/video/7030905/",
+  "licence": "Pexels licence"
+ }
+]

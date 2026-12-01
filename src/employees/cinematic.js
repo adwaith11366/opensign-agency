@@ -6,6 +6,7 @@ import { fontsUrl } from './brand.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '');
+const videoCredit = (v) => (v?.by && !v.own ? ` · Video: ${esc(v.by)} on <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a>` : '');
 const url = (s) => (/^(https:\/\/\S+|\/media\/\d+)$/.test(String(s || '')) ? String(s) : '');
 export const TPL = '/tpl/cinematic';
 
@@ -92,6 +93,8 @@ export function renderCinematic(spec) {
     trail: (p.trail || []).map((s) => img(s, 600)),
     particles: brand.particles,
     light: brand.light,
+    // The video plays instead of the photo scene; the photo (or the video's first frame) shows while it loads.
+    video: spec.video?.src ? { src: spec.video.src, focus: spec.video.focus || [0.5, 0.5], push: 0.12 } : null,
   };
   const sections = [];
   const nav = [['story', 'Story'], ['menu', L.menuTitle]];
@@ -113,7 +116,7 @@ export function renderCinematic(spec) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="${esc(fontsUrl(brand))}" rel="stylesheet">
-  <link rel="stylesheet" href="${TPL}/css/style.css">
+  ${spec.video?.src ? `<link rel="preload" as="video" href="${esc(spec.video.src)}" type="video/mp4">\n  ` : ''}<link rel="stylesheet" href="${TPL}/css/style.css">
   <link rel="stylesheet" href="${TPL}/css/sections.css">
   <style>:root{${vars}}</style>
 </head>
@@ -274,7 +277,7 @@ export function renderCinematic(spec) {
     <footer class="footer">
       <span>© ${esc(b.name)}</span>
       <div class="footer__socials" data-socials="small"></div>
-      <span class="photo-credit">${credits.length ? `Photos: ${credits.slice(0, 6).map(esc).join(', ')}${credits.length > 6 ? ' and others' : ''} on <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a>${spec.demo ? ' (example photos)' : ''}` : 'Photos: the business'}</span>
+      <span class="photo-credit">${credits.length ? `Photos: ${credits.slice(0, 6).map(esc).join(', ')}${credits.length > 6 ? ' and others' : ''} on <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a>${spec.demo ? ' (example photos)' : ''}` : 'Photos: the business'}${videoCredit(spec.video)}</span>
     </footer>
   </section>
 
