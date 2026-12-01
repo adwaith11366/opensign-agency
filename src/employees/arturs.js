@@ -5,10 +5,11 @@
 import { join } from 'node:path';
 import { arr, generateJson, obj, str } from '../ai/index.js';
 import { db } from '../db/index.js';
-import { addOutput, getOutput } from '../db/records.js';
+import { addOutput, getLead, getOutput } from '../db/records.js';
 import { BlockedError } from '../workflow/errors.js';
 import { PROSPECT } from '../workflow/packages.js';
 import { buildProspectSites, isSiteBatch } from './prospects.js';
+import { buildCinematicSite, writeSite } from './sitebuild.js';
 import { AGENCY_CONTEXT, SITES_DIR, clientSlugFromText, latestClientOutput, outreachLanguage, requireAi, slugify, taskContext, writeFile } from './common.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -125,6 +126,23 @@ export async function runArturs(task) {
   const previous = redoSite || (/^change the demo site/i.test(task.title) ? latestClientOutput(slug, 'site') : null);
   let old = {};
   try { old = JSON.parse(previous?.body || '{}'); } catch { /* an old kind of page */ }
+
+  // A business we know (found by Andris, or the client of a brief) gets the cinematic website.
+  const knownLead = getLead(previous?.lead_id ?? task.lead_id ?? brief?.lead_id ?? db.prepare('SELECT lead_id FROM outputs WHERE client_slug = ? AND lead_id IS NOT NULL ORDER BY id DESC LIMIT 1').get(slug)?.lead_id);
+  if (knownLead && (!previous || old.template === 'cinematic')) {
+    const spec = await buildCinematicSite(knownLead, {
+      slug: old.slug || slug,
+      previous: old.template === 'cinematic' ? old : null,
+      demo: old.demo ?? true,
+      extra: brief?.body ? `${brief.body}\n${ctx.text}`.slice(0, 5000) : null,
+      change: previous ? task.description : null,
+    });
+    const file = `draft-${task.task_id.toLowerCase()}.html`;
+    const link = writeSite(spec, file);
+    addOutput({ task_id: task.task_id, agent: 'Arturs', kind: 'site', title: `Demo site: ${knownLead.name}`, body: JSON.stringify(spec, null, 2), path: link, client_slug: spec.slug, lead_id: knownLead.id, platform: brief ? null : PROSPECT, status: 'draft' });
+    return { summary: `Built the website for ${knownLead.name} at ${link}${brief ? ' from the requirements brief' : ''}. It waits for your approval.`, outputLink: link };
+  }
+
   const page = await generateJson({
     system: `You are Arturs, web builder at OpenSign AI.\n${AGENCY_CONTEXT}
 Write the content of a landing page. Use only facts given. Where a fact is missing (prices, items, hours, phone), write a placeholder in this exact style: [Opening hours - confirm with owner]. Never invent reviews, awards, prices or history. No empty praise or travel-guide phrases.

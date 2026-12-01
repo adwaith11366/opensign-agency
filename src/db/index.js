@@ -165,6 +165,31 @@ CREATE TABLE IF NOT EXISTS project_log (
   note        TEXT NOT NULL
 );
 
+-- Photos the Boss adds (uploaded, or a web address), and library photos the Boss hid.
+CREATE TABLE IF NOT EXISTS media (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind        TEXT NOT NULL,
+  role        TEXT,
+  ref         TEXT,
+  lead_id     INTEGER,
+  group_key   TEXT,
+  mime        TEXT,
+  data        TEXT,
+  url         TEXT,
+  alt         TEXT,
+  source      TEXT,
+  licence     TEXT,
+  focus       TEXT,
+  created_at  TEXT NOT NULL
+);
+
+-- What the Boss knows about a business: real menu, real reviews, facts, booking.
+CREATE TABLE IF NOT EXISTS business_details (
+  lead_id     INTEGER PRIMARY KEY,
+  data        TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key    TEXT PRIMARY KEY,
   value  TEXT

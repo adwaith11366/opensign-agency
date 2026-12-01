@@ -476,8 +476,9 @@
           <td class="p-${esc(l.score || 'Low')}">${esc(l.score || '-')}</td>
           <td class="small">${[l.email && esc(l.email), l.phone && esc(l.phone), social].filter(Boolean).join('<br>') || '-'}</td>
           <td class="small">${[site && link(site, 'Website'), link('https://www.google.com/search?q=' + encodeURIComponent(l.name + ' ' + (l.address || 'Riga')), 'Search'), l.lat && link(`https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lon}#map=18/${l.lat}/${l.lon}`, 'Map')].filter(Boolean).join(' · ')}</td>
-          <td><button class="btn small" data-prep="${l.id}" style="margin-bottom:6px">${['New', 'Preparing'].includes(l.status) ? 'Prepare email and demo' : 'Open report'}</button><select data-lead="${l.id}" aria-label="Status of ${esc(l.name)}">${[...new Set([...LEAD_STATUSES, l.status])].map((s) => `<option ${s === l.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td></tr>`;
+          <td><button class="btn small" data-details="${l.id}" style="margin:0 4px 6px 0">Details</button><button class="btn small" data-prep="${l.id}" style="margin-bottom:6px">${['New', 'Preparing'].includes(l.status) ? 'Prepare email and demo' : 'Open report'}</button><select data-lead="${l.id}" aria-label="Status of ${esc(l.name)}">${[...new Set([...LEAD_STATUSES, l.status])].map((s) => `<option ${s === l.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td></tr>`;
       }).join('') || '<tr><td colspan="6" class="empty">Nothing matches. Change the filters, or use "Find businesses" above.</td></tr>';
+      document.querySelectorAll('[data-details]').forEach((b) => (b.onclick = () => window.openBusinessDetails(Number(b.dataset.details))));
       document.querySelectorAll('[data-prep]').forEach((b) => (b.onclick = async () => {
         const l = leads.find((x) => String(x.id) === b.dataset.prep);
         try { if (l.status === 'New') { const r = await api('/api/packages', { method: 'POST', body: { leads: [l.id] } }); location.hash = `#project?id=${r.project}`; return; } } catch (err) { toast(err.message); }
