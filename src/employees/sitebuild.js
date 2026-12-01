@@ -1,0 +1,160 @@
+// Arturs builds a cinematic website for one business (master prompt, phases 2 to 4):
+// real facts from OpenStreetMap and from the details the Boss added, the look Liva chose,
+// photos from the library (or the business's own), and wording the AI writes without inventing anything.
+
+import { join } from 'node:path';
+import { arr, generateJson, obj, str } from '../ai/index.js';
+import { db, nowIso } from '../db/index.js';
+import { getLead, updateLead } from '../db/records.js';
+import { pickPhotos } from '../photos/library.js';
+import { makeBrand } from './brand.js';
+import { profileFor, renderCinematic, templateHours } from './cinematic.js';
+import { SITES_DIR, outreachLanguage, writeFile } from './common.js';
+import { freshTags, parseHours, usefulTags } from './facts.js';
+import { withoutKit } from './kit.js';
+
+const BLANK = { menu: [], reviews: [], story: [], facts: {}, takesBookings: null, orderUrl: '', notes: '' };
+
+/** What the Boss added about a business (menu, real reviews, facts, photos are separate). */
+export function getDetails(leadId) {
+  const row = db.prepare('SELECT data FROM business_details WHERE lead_id = ?').get(leadId);
+  try { return { ...BLANK, ...(row ? JSON.parse(row.data) : {}) }; } catch { return { ...BLANK }; }
+}
+
+const line = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+export function saveDetails(leadId, d = {}) {
+  const clean = {
+    menu: (Array.isArray(d.menu) ? d.menu : []).slice(0, 12).map((c) => ({ category: line(c.category, 60), items: (Array.isArray(c.items) ? c.items : []).slice(0, 40).map((i) => ({ name: line(i.name, 80), desc: line(i.desc, 200), price: i.price === '' || i.price == null || Number.isNaN(Number(i.price)) ? null : Number(i.price), tags: (Array.isArray(i.tags) ? i.tags : String(i.tags || '').split(',')).map((t) => line(t, 20)).filter(Boolean) })).filter((i) => i.name) })).filter((c) => c.category && c.items.length),
+    reviews: (Array.isArray(d.reviews) ? d.reviews : []).slice(0, 6).map((r) => ({ quote: String(r.quote || '').trim().slice(0, 600), author: line(r.author, 40), platform: line(r.platform || 'Google', 30), rating: Math.max(1, Math.min(5, Number(r.rating) || 5)), url: /^https:\/\//.test(r.url || '') ? line(r.url, 400) : '' })).filter((r) => r.quote && r.author),
+    story: (Array.isArray(d.story) ? d.story : []).slice(0, 8).map((s) => ({ fact: line(s.fact, 300), source: line(s.source, 300) })).filter((s) => s.fact),
+    facts: Object.fromEntries(['parking', 'wifi', 'dogs', 'access', 'vegan', 'retail'].map((k) => [k, line(d.facts?.[k], 300)]).filter(([, v]) => v)),
+    takesBookings: d.takesBookings === true || d.takesBookings === false ? d.takesBookings : null,
+    orderUrl: /^https:\/\//.test(d.orderUrl || '') ? line(d.orderUrl, 400) : '',
+    notes: String(d.notes || '').slice(0, 2000),
+  };
+  for (const r of clean.reviews) if (!/^\S+( \S\.)?$/.test(r.author)) throw new Error(`Write reviewer names as first name and initial, like "Maya R." (not "${r.author}").`);
+  db.prepare('INSERT INTO business_details(lead_id, data, updated_at) VALUES(?,?,?) ON CONFLICT(lead_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').run(leadId, JSON.stringify(clean), nowIso());
+  return clean;
+}
+
+/** Facts the chatbot may give, from OpenStreetMap tags and the Boss's details (never guessed). */
+export function chatFacts(tags = {}, details = {}) {
+  const f = { ...(details.facts || {}) };
+  if (!f.wifi && tags.internet_access) f.wifi = /^(wlan|yes|wifi)$/.test(tags.internet_access) ? `There is wifi${tags['internet_access:fee'] === 'no' ? ', free of charge' : ''}.` : tags.internet_access === 'no' ? 'There is no wifi.' : '';
+  if (!f.access && tags.wheelchair) f.access = { yes: 'The entrance is wheelchair accessible.', limited: 'Wheelchair access is limited.', no: 'The entrance is not wheelchair accessible.' }[tags.wheelchair] || '';
+  if (!f.dogs && tags.dog) f.dogs = { yes: 'Dogs are welcome.', no: 'Dogs are not allowed inside.', leashed: 'Dogs on a lead are welcome.' }[tags.dog] || '';
+  if (!f.vegan && (tags['diet:vegan'] === 'yes' || tags['diet:vegetarian'] === 'yes')) f.vegan = tags['diet:vegan'] === 'yes' ? 'There are vegan options.' : 'There are vegetarian options.';
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => v));
+}
+
+const MAPS = (l) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${l.name} ${l.address || 'Riga'}`)}`;
+function socials(l) {
+  const out = [];
+  const ig = l.instagram && (/^https?:/.test(l.instagram) ? l.instagram : `https://www.instagram.com/${String(l.instagram).replace(/^@/, '')}`);
+  const fb = l.facebook && (/^https?:/.test(l.facebook) ? l.facebook : `https://www.facebook.com/${l.facebook}`);
+  if (ig) out.push({ id: 'instagram', label: 'Instagram', url: ig });
+  if (fb) out.push({ id: 'facebook', label: 'Facebook', url: fb });
+  out.push({ id: 'maps', label: 'Google Maps', url: MAPS(l) });
+  return out;
+}
+
+/** The look Liva chose for this lead, or a fresh one. */
+export function brandFor(lead, seed = lead.id) {
+  try {
+    const b = JSON.parse(db.prepare("SELECT body FROM outputs WHERE lead_id = ? AND kind = 'look' ORDER BY id DESC LIMIT 1").get(lead.id)?.body || '{}');
+    if (b.brand?.colors) return b.brand;
+  } catch { /* none */ }
+  return makeBrand({ category: lead.category, seed });
+}
+
+const BAD = /\[[^\]]*\]|\bplaceholder\b|lorem|since \d{4}|est\.? \d{4}|\d+ years|award|best in|#1|number one|famous|world[- ]class/i;
+
+/** The words of the site, written by the AI. Facts only from what is given; examples clearly generic. */
+/** Lines recent sites used, so each new site sounds like itself. */
+function recentLines() {
+  const out = [];
+  for (const r of db.prepare("SELECT body FROM outputs WHERE kind = 'site' AND body LIKE '%\"template\": \"cinematic\"%' ORDER BY id DESC LIMIT 10").all()) {
+    try { const c = JSON.parse(r.body).copy; out.push(c.heroSub, c.heroLate, c.storyHead, c.signaturesHead, c.reserveHead); } catch { /* skip */ }
+  }
+  return [...new Set(out.filter(Boolean))].slice(0, 30);
+}
+
+async function writeCopy(lead, ctx) {
+  const prof = profileFor(lead.category);
+  const avoid = recentLines();
+  const kind = String(lead.category || 'business').replace(/_/g, ' ');
+  const out = await withoutKit(() => generateJson({
+    system: `You are Arturs, senior web writer at OpenSign AI, writing the words of a cinematic website for a real local business.
+Rules: use only the facts given. Never invent history, founding years, owners, staff, awards, reviews, numbers, prices, ingredients, origins or claims ("best", "famous", "since 2010"). Where a fact is unknown, write something true of any good ${kind} (what a visit is like, what people come for) without pretending to know specifics. Specific beats vague, but never at the cost of truth.
+Give this business its own voice: base the lines on its name, street, kind and services, not on stock phrases like "a place to pause", "every cup tells a story" or "our signature offerings". Keep the hero title to 2-4 words. Marquee lines are 1-3 words each. Process = four steps of a visit or of how the work is done, true for any ${kind}. Signatures = four typical things a ${kind} offers, as neutral examples. No square brackets, no placeholders, no emoji, no travel-guide words (nestled, hidden gem, vibrant, cozy haven). Language of every text: ${outreachLanguage()}.`,
+    prompt: `Business: ${lead.name}\nKind: ${kind}\nAddress: ${lead.address || 'Riga'}\nFrom its public map listing: ${JSON.stringify(ctx.tags)}\n${ctx.details.story.length ? `Verified facts from the owner or its pages: ${ctx.details.story.map((s) => s.fact).join(' | ')}\n` : ''}${ctx.details.notes ? `Boss's notes: ${ctx.details.notes}\n` : ''}${ctx.extra ? `Requirements from the client: ${ctx.extra}\n` : ''}${ctx.previous ? `Current wording (change only what is asked):\n${JSON.stringify(ctx.previous)}\nWhat to change: ${ctx.change}\n` : ''}${avoid.length ? `Lines other sites already use (do not reuse them or close variants): ${avoid.join(' | ')}\n` : ''}${ctx.details.menu.length ? 'The real menu is given separately; do not write a sample menu (return an empty list).' : `Write a short sample ${prof.labels.menu} of 2-3 categories with 3-5 typical items each, without prices.`}`,
+    schema: obj({
+      eyebrow: str('Short line above the title, e.g. the kind of place and the street'),
+      heroTitle: str(), heroSub: str('One line'), heroLate: str('Closing line of the opening scene'), heroButton: str('2-4 words'),
+      marquee1: arr(str()), marquee2: arr(str()),
+      storyHead: str('One sentence'), storyLead: str('Two sentences'), typewriter: arr(str('Short line')),
+      processEyebrow: str(), processHead: str(), process: arr(obj({ title: str(), text: str('One sentence') })),
+      signaturesHead: str(), signatures: arr(obj({ title: str(), text: str('One sentence') })),
+      menuHead: str(), trailHead: str(), reserveHead: str(), reserveLead: str(), visitHead: str(),
+      sampleMenu: arr(obj({ category: str(), items: arr(obj({ name: str(), desc: str(), tags: arr(str()) })) })),
+    }),
+  }));
+  const texts = [out.eyebrow, out.heroTitle, out.heroSub, out.heroLate, out.storyHead, out.storyLead, ...out.process.map((p) => p.text), ...out.signatures.map((s) => s.text)];
+  const bad = texts.find((t) => BAD.test(t || ''));
+  if (bad) throw new Error(`the wording had a claim or placeholder ("${bad.slice(0, 60)}")`);
+  if (out.process.length < 4 || out.signatures.length < 4 || out.marquee1.length < 3) throw new Error('the wording came back incomplete');
+  return out;
+}
+
+/**
+ * Build (or rebuild) the website for one lead. Returns { output fields } for addOutput, or throws.
+ * opts: { task, demo, extra (client requirements), previous (spec), change (what to change), newLook, newPhotos }
+ */
+export async function buildCinematicSite(lead, opts = {}) {
+  const tags = (await freshTags(lead.source_ref)) || JSON.parse(lead.details || '{}');
+  const hoursRaw = tags.opening_hours || lead.hours || null;
+  if (tags.opening_hours) updateLead(lead.id, { hours: tags.opening_hours, details: JSON.stringify(usefulTags(tags)) });
+  const details = getDetails(lead.id);
+  const prev = opts.previous || null;
+  const seed = opts.newLook || opts.newPhotos ? `${lead.id}:${Date.now()}` : lead.id;
+  const brand = prev && !opts.newLook ? prev.brand : opts.newLook ? makeBrand({ category: lead.category, seed, avoid: [prev?.brand?.look].filter(Boolean) }) : brandFor(lead);
+  const pics = prev?.photos && !opts.newPhotos ? { photos: prev.photos, credits: prev.credits, sources: prev.sources } : pickPhotos({ category: lead.category, leadId: lead.id, seed });
+  const copy = prev?.copy && !opts.change && !opts.extra && !opts.rewrite ? prev.copy : await writeCopy(lead, { tags: usefulTags(tags), details, extra: opts.extra, previous: prev?.copy, change: opts.change });
+  const prof = profileFor(lead.category);
+  const menu = details.menu.length ? details.menu : (copy.sampleMenu || prev?.menu || []).slice(0, 4).map((c) => ({ category: c.category, items: c.items.slice(0, 6).map((i) => ({ name: i.name, desc: i.desc, price: null, tags: i.tags || [] })) }));
+  const priceOf = (name) => details.menu.flatMap((c) => c.items).find((i) => i.name.toLowerCase() === String(name).toLowerCase())?.price;
+  const slug = opts.slug || prev?.slug;
+  const spec = {
+    template: 'cinematic',
+    slug,
+    demo: opts.demo ?? prev?.demo ?? true,
+    lang: /^latvian/i.test(outreachLanguage()) ? 'lv' : /^russian/i.test(outreachLanguage()) ? 'ru' : 'en',
+    business: {
+      name: lead.name, shortName: lead.name.length > 22 ? lead.name.split(/\s+/).slice(0, 2).join(' ') : lead.name, category: lead.category,
+      address: lead.address, phone: String(lead.phone || '').split(/[;,]/)[0].trim(), email: String(lead.email || '').split(/[;,\s]/)[0].trim(),
+      hours: templateHours(parseHours(hoursRaw)), hoursText: hoursRaw, mapsUrl: MAPS(lead), socials: socials(lead),
+      handle: lead.instagram ? `@${String(lead.instagram).replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/[@/]/g, '')}` : '', orderUrl: details.orderUrl || null,
+    },
+    profile: details.takesBookings === null ? {} : { takesBookings: details.takesBookings },
+    brand,
+    copy: { ...copy, signatures: copy.signatures.map((s) => ({ ...s, price: priceOf(s.title) != null ? `€${priceOf(s.title)}` : '' })) },
+    menu,
+    menuSample: !details.menu.length,
+    reviews: details.reviews,
+    facts: { ...chatFacts(tags, details), ...(prev?.facts || {}) },
+    photos: pics.photos,
+    credits: pics.credits,
+    sources: [...(pics.sources || []), ...(details.story || []).map((s) => ({ fact: s.fact, source: s.source })), { fact: 'name, address, phone, hours, services', source: `OpenStreetMap ${lead.source_ref || ''}, read ${nowIso().slice(0, 10)}` }],
+    labels: prof.labels,
+    builtAt: nowIso(),
+  };
+  return spec;
+}
+
+/** Draw a spec to its file. `file` is the page's name in the site's folder. */
+export function writeSite(spec, file) {
+  writeFile(join(SITES_DIR, spec.slug), file, renderCinematic(spec));
+  return `/sites/${spec.slug}/${file === 'index.html' ? '' : file}`;
+}
+
+export const leadOfSite = (o) => (o?.lead_id ? getLead(o.lead_id) : null);

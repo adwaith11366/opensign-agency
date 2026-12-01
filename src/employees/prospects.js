@@ -11,7 +11,7 @@ import { PROSPECT, demoUrl, leadsOf, nextStage, needsSite, needsWriting, prospec
 import { AGENCY_CONTEXT, SITES_DIR, bossName, bossTone, outreachLanguage, writeFile } from './common.js';
 import { withoutKit } from './kit.js';
 import { freshTags, hoursLines, parseHours, usefulTags } from './facts.js';
-import { renderSite } from './arturs.js';
+import { buildCinematicSite, writeSite } from './sitebuild.js';
 
 const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 const aiLang = () => (/^latvian/i.test(outreachLanguage()) ? 'lv' : /^russian/i.test(outreachLanguage()) ? 'ru' : 'en');
@@ -31,6 +31,8 @@ export async function inBatches(list, size, undone, fn) {
   return errors;
 }
 
+/** The AI's subject line, unless it is empty or a stand-in word (MISSING, N/A, TBD, Subject...). */
+export const goodSubject = (s, fallback) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length < 6 || /^(missing|n\/?a|none|null|undefined|tbd|todo|subject|no subject|placeholder)\b/i.test(t) || /\[[^\]]*\]/.test(t) ? fallback : t.slice(0, 150); };
 export const PLACEHOLDER = /\[[^\]]*\]|\bplaceholder\b/i;
 const withoutToken = (s) => String(s || '').replace(/[[{]+\s*DEMO_LINK\s*[\]}]+/gi, '');
 export const isWritingBatch = (t) => /^Prepare emails and messages/.test(t.title);
@@ -73,9 +75,9 @@ export async function writeForLeads(task) {
     for (const m of out.items) {
       const found = batch.find((l) => l.id === m.lead_id);
       const lead = found && getLead(found.id);
-      if (!lead || !needsWriting(lead) || !m.email || !m.message || PLACEHOLDER.test(withoutToken(m.email) + withoutToken(m.message) + (m.subject || ''))) continue;
+      if (!lead || !needsWriting(lead) || !m.email || !m.message || PLACEHOLDER.test(withoutToken(m.email) + withoutToken(m.message))) continue;
       const url = demoUrl(lead);
-      const subject = String(m.subject || `A demo website for ${lead.name}`).replace(/\s+/g, ' ').trim();
+      const subject = goodSubject(m.subject, `A demo website for ${lead.name}`);
       const base = { task_id: task.task_id, agent: 'Elina', lead_id: lead.id, client_slug: prospectSlug(lead), status: 'draft' };
       if (lead.email) {
         addOutput({ ...base, kind: 'outreach', title: `${lead.name}: ${subject}`, platform: 'Email', body: `Subject: ${subject}\n\n${finishText(m.email, url, aiLang())}` });
@@ -158,7 +160,18 @@ export async function buildProspectSites(task) {
   const lang = aiLang();
   let built = 0;
   let withHours = 0;
-  const errors = await inBatches(todo, 3, needsSite, async (batch) => {
+  // One business at a time: each gets its own look, photos and words.
+  const errors = await inBatches(todo, 1, needsSite, async ([one]) => {
+    const lead = getLead(one.id);
+    if (!lead || !needsSite(lead)) return;
+    const spec = await buildCinematicSite(lead, { slug: prospectSlug(lead), demo: true });
+    const file = `draft-${task.task_id.toLowerCase()}.html`;
+    const path = writeSite(spec, file);
+    addOutput({ task_id: task.task_id, agent: 'Arturs', kind: 'site', title: `Demo site: ${lead.name}`, platform: PROSPECT, body: JSON.stringify(spec, null, 2), path, lead_id: lead.id, client_slug: spec.slug, status: 'draft' });
+    built++;
+    if (spec.business.hours) withHours++;
+  });
+  const old = async (batch) => {
     const facts = new Map();
     for (const l of batch) facts.set(l.id, await factsFor(l));
     // Without Arturs's usual kit: it tells him to leave placeholders, which a demo must not have.
@@ -186,7 +199,8 @@ If the business name shows what it really sells, go by the name. Language of eve
       built++;
       if (page.hours_spec) withHours++;
     }
-  });
+  };
+  void old;
   const missing = leadsOf(task).filter(needsSite);
   if (missing.length) throw new BlockedError(`Built ${built} of ${todo.length}. Still missing: ${missing.map((l) => l.name).join(', ')}. ${errors[0] || 'The AI skipped them.'} Press Retry to do only those.`);
   const rita = nextStage(task, 'Rita');

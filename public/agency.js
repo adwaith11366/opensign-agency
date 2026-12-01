@@ -27,20 +27,93 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
   }
 
   // ---------- editing one website ----------
+  const FONTS = ['Fraunces', 'Shippori Mincho', 'Playfair Display', 'Cormorant Garamond', 'Rubik Mono One', 'Yatra One', 'DM Serif Display', 'Italiana', 'Young Serif', 'Anton', 'Gloock', 'Bodoni Moda', 'Syne', 'Instrument Serif', 'Archivo Black', 'Lora', 'Inter', 'Zen Kaku Gothic New', 'Work Sans', 'Karla', 'Rubik', 'Mukta', 'DM Sans', 'Jost', 'Manrope', 'Barlow', 'Nunito', 'Figtree', 'Outfit', 'Instrument Sans', 'Archivo', 'Nunito Sans', 'Plus Jakarta Sans'];
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  // Menus are typed as text: "## Category" lines, then "Name | description | price | tags".
+  const menuToText = (menu) => (menu || []).map((c) => `## ${c.category}\n${c.items.map((i) => [i.name, i.desc || '', i.price ?? '', (i.tags || []).join(', ')].join(' | ')).join('\n')}`).join('\n\n');
+  const textToMenu = (t) => {
+    const out = [];
+    for (const raw of String(t || '').split('\n')) {
+      const l = raw.trim();
+      if (!l) continue;
+      if (l.startsWith('##')) { out.push({ category: l.replace(/^#+\s*/, ''), items: [] }); continue; }
+      if (!out.length) out.push({ category: 'Menu', items: [] });
+      const [name, desc = '', price = '', tags = ''] = l.split('|').map((x) => x.trim());
+      out[out.length - 1].items.push({ name, desc, price: price.replace(',', '.').replace(/[^\d.]/g, ''), tags: tags.split(',').map((x) => x.trim()).filter(Boolean) });
+    }
+    return out.filter((c) => c.items.length);
+  };
+
   function editWebsite(w, after) {
     const p = w.page;
     if (!p) return toast('This page was made before editing existed. Ask Arturs to build it again.');
-    const t = p.theme || {};
+    if (p.template !== 'cinematic') return editSimple(w, after);
+    const b = p.business;
+    const c = p.copy;
+    const col = p.brand.colors;
+    const input = (id, label, v, wide) => `<div${wide ? ' style="grid-column:1/-1"' : ''}><label for="${id}">${label}</label><input type="text" id="${id}" style="width:100%" value="${esc(v || '')}"></div>`;
+    const color = (k, label) => `<label style="display:flex;align-items:center;gap:8px;margin:4px 0"><input type="color" data-col="${k}" value="${esc(col[k])}"> ${label}</label>`;
+    const font = (k) => `<select data-font="${k}" style="width:100%">${FONTS.map((f) => `<option ${f === p.brand.fonts[k] ? 'selected' : ''}>${f}</option>`).join('')}</select>`;
+    modal(`<h2 style="margin:0 0 4px">Edit website: ${esc(b.name)}</h2>
+      <p class="muted small">${w.status === 'draft' ? 'Not public yet.' : w.online ? 'Saving changes the public page straight away.' : 'Offline.'} Facts come from ${esc((p.sources || []).find((s) => s.fact && /OpenStreetMap/.test(s.source))?.source || 'OpenStreetMap')}. <a href="${esc(w.path)}" target="_blank">Open the page</a></p>
+      <div class="actions" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px">
+        <button class="btn small" data-re="look">New look</button><button class="btn small" data-re="photos">New photos</button><button class="btn small" data-re="words">Write the words again</button>
+        ${w.lead_id ? `<button class="btn small" data-details="${w.lead_id}">Business details and photos</button>` : ''}
+      </div>
+      <h3>Business</h3>
+      <div class="grid g2">${input('e-name', 'Name', b.name)}${input('e-phone', 'Phone', b.phone)}${input('e-address', 'Address', b.address, true)}</div>
+      <h3 style="margin-top:14px">Words</h3>
+      <div class="grid g2">${input('e-eyebrow', 'Line above the title', c.eyebrow)}${input('e-title', 'Title (2 to 4 words)', c.heroTitle)}${input('e-sub', 'Line under the title', c.heroSub, true)}${input('e-late', 'Closing line of the opening scene', c.heroLate, true)}${input('e-story', 'Story headline', c.storyHead, true)}</div>
+      <label for="e-lead">Story text</label><textarea id="e-lead" style="min-height:70px">${esc(c.storyLead)}</textarea>
+      <h3 style="margin-top:14px">${esc(p.labels?.menuTitle || 'Menu')}</h3>
+      <p class="muted small">One line per item: <code>Name | description | price | tags</code>. Start a category with <code>## Name</code>. Leave the price empty when you don't know it.</p>
+      <textarea id="e-menu" style="min-height:160px;font-family:monospace;font-size:12.5px">${esc(menuToText(p.menu))}</textarea>
+      <label><input type="checkbox" id="e-sample" ${p.menuSample ? 'checked' : ''}> This is a sample, not the real ${esc(p.labels?.menu || 'menu')} (the page says so)</label>
+      <h3 style="margin-top:14px">Opening hours</h3>
+      <div class="grid g2">${[1, 2, 3, 4, 5, 6, 0].map((d) => { const h = (b.hours || {})[d]; return `<div style="display:flex;gap:6px;align-items:center"><span style="width:90px">${DAYS[d]}</span><input type="time" data-open="${d}" value="${esc(h?.open || '')}"> – <input type="time" data-close="${d}" value="${esc(h?.close || '')}"></div>`; }).join('')}</div>
+      <p class="muted small">Leave both empty for a closed day.</p>
+      <h3 style="margin-top:14px">Look</h3>
+      <div class="grid g2"><div>${color('bg', 'Background')}${color('bg2', 'Second background')}${color('ink', 'Text')}</div><div>${color('muted', 'Quiet text')}${color('accent', 'Buttons and accents')}${color('accent2', 'Second accent')}</div>
+      <div><label>Headline font</label>${font('display')}</div><div><label>Text font</label>${font('body')}</div>
+      <div><label for="e-radius">Corners</label><select id="e-radius">${[4, 10, 18, 26].map((r) => `<option value="${r}" ${r === p.brand.radius ? 'selected' : ''}>${{ 4: 'Sharp', 10: 'Slight', 18: 'Round', 26: 'Very round' }[r]}</option>`).join('')}</select></div>
+      <div><label for="e-fx">Opening effect</label><select id="e-fx">${['steam', 'embers', 'flour', 'bubbles', 'petals', 'none'].map((x) => `<option ${x === p.brand.particles ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+      <label style="margin-top:12px"><input type="checkbox" id="e-demo" ${p.demo ? 'checked' : ''}> Demo: "not affiliated" notice, hidden from search engines, bookings not sent</label>
+      <button class="btn primary" id="e-save" style="margin-top:14px">Save website</button>`);
+    const val = (id) => document.getElementById(id).value;
+    $modal.querySelectorAll('[data-details]').forEach((x) => (x.onclick = () => openDetails(Number(x.dataset.details), after)));
+    $modal.querySelectorAll('[data-re]').forEach((x) => (x.onclick = async () => {
+      x.disabled = true; x.textContent = 'Working…';
+      await run(() => post(`/api/websites/${w.id}/rebuild`, { [x.dataset.re]: true }), 'Rebuilt. Open the page to see it.', async () => { closeModal(); await after(); });
+    }));
+    document.getElementById('e-save').onclick = () => {
+      const demo = document.getElementById('e-demo').checked;
+      if (p.demo && !demo && !confirm('Turn off the demo notice? Do this only when the owner has agreed to the website.')) return;
+      const hours = {};
+      for (let d = 0; d < 7; d++) { const o = $modal.querySelector(`[data-open="${d}"]`).value; const cl = $modal.querySelector(`[data-close="${d}"]`).value; hours[d] = o && cl ? { open: o, close: cl } : null; }
+      run(() => api(`/api/websites/${w.id}`, { method: 'PUT', body: {
+        name: val('e-name'), phone: val('e-phone'), address: val('e-address'),
+        copy: { eyebrow: val('e-eyebrow'), heroTitle: val('e-title'), heroSub: val('e-sub'), heroLate: val('e-late'), storyHead: val('e-story'), storyLead: val('e-lead') },
+        menu: textToMenu(val('e-menu')), menuSample: document.getElementById('e-sample').checked, hours,
+        colors: Object.fromEntries([...$modal.querySelectorAll('[data-col]')].map((i) => [i.dataset.col, i.value])),
+        fonts: Object.fromEntries([...$modal.querySelectorAll('[data-font]')].map((i) => [i.dataset.font, i.value])),
+        radius: Number(val('e-radius')), particles: val('e-fx'), demo,
+      } }), 'Website saved', async () => { closeModal(); await after(); });
+    };
+    return undefined;
+  }
+
+  // The first, simple demo pages (before the cinematic template).
+  function editSimple(w, after) {
+    const p = w.page;
     const item = (i = {}) => `<div class="site-item"><input type="text" data-k="name" placeholder="Name" value="${esc(i.name || '')}"><input type="text" data-k="price" placeholder="Price" value="${esc(i.price || '')}"><button type="button" class="btn small danger" data-del>Remove</button><input type="text" data-k="description" class="wide" placeholder="Description" value="${esc(i.description || '')}"></div>`;
     const input = (id, label, v) => `<label for="${id}">${label}</label><input type="text" id="${id}" style="width:100%" value="${esc(v || '')}">`;
-    modal(`<h2 style="margin:0 0 4px">Edit website: ${esc(w.name)}</h2><p class="muted small">${w.status === 'draft' ? 'Not public yet.' : w.online ? 'Saving changes the public page straight away.' : 'Offline.'}${p.source ? ` Facts from ${esc(p.source)}.` : ''}</p>
+    modal(`<h2 style="margin:0 0 4px">Edit website: ${esc(w.name)}</h2><p class="muted small">An older, simple page. ${w.lead_id ? 'To give it the new cinematic look, use "Build the new website" on the Websites page.' : ''}</p>
       ${input('w-name', 'Name', p.business_name)}${input('w-tag', 'Line under the name', p.tagline)}
       <label for="w-about">About</label><textarea id="w-about" style="min-height:90px"></textarea>
       <label>Products or services</label><div id="w-items">${p.items.map(item).join('')}</div><button type="button" class="btn small" id="w-add">Add one</button>
-      <label for="w-hours">Opening hours, one line each</label><textarea id="w-hours" style="min-height:110px"></textarea>${p.hours_spec ? '<p class="muted small">Changing the hours here turns off the ready-made booking times; visitors then type a time.</p>' : ''}
-      <div class="grid g2"><div>${input('w-address', 'Address', p.address)}</div><div>${input('w-phone', 'Phone', p.phone)}</div><div>${input('w-email', 'Email', p.email)}</div>
-      <div><label for="w-main">Colours: buttons, header</label><input type="color" id="w-main" value="${esc(t.main || '#2f4858')}"> <input type="color" id="w-dark" aria-label="Header colour" value="${esc(t.dark || '#1b2a33')}"></div></div>
-      <label style="margin-top:12px"><input type="checkbox" id="w-demo" ${p.demo ? 'checked' : ''}> Demo: show the "not the official website" notice, and send no bookings</label>
+      <label for="w-hours">Opening hours, one line each</label><textarea id="w-hours" style="min-height:110px"></textarea>
+      <div class="grid g2"><div>${input('w-address', 'Address', p.address)}</div><div>${input('w-phone', 'Phone', p.phone)}</div></div>
+      <label style="margin-top:12px"><input type="checkbox" id="w-demo" ${p.demo ? 'checked' : ''}> Demo notice, and send no bookings</label>
       <button class="btn primary" id="w-save" style="margin-top:12px">Save website</button>`);
     document.getElementById('w-about').value = p.about || '';
     document.getElementById('w-hours').value = (p.hours || []).join('\n');
@@ -48,17 +121,56 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
     list.onclick = (e) => e.target.matches('[data-del]') && e.target.parentElement.remove();
     document.getElementById('w-add').onclick = () => list.insertAdjacentHTML('beforeend', item());
     const val = (id) => document.getElementById(id).value;
-    document.getElementById('w-save').onclick = () => {
-      const demo = document.getElementById('w-demo').checked;
-      if (p.demo && !demo && !confirm('Turn off the demo notice? Do this only when the owner has agreed to the website.')) return;
-      const theme = { ...(p.theme || val('w-main') !== '#2f4858' ? { main: val('w-main') } : {}), ...(p.theme || val('w-dark') !== '#1b2a33' ? { dark: val('w-dark') } : {}) };
-      run(() => api(`/api/websites/${w.id}`, { method: 'PUT', body: {
-        business_name: val('w-name'), tagline: val('w-tag'), about: val('w-about'), hours: val('w-hours').split('\n'), address: val('w-address'), phone: val('w-phone'), email: val('w-email'), demo, theme,
-        items: [...list.children].map((d) => Object.fromEntries([...d.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value]))),
-      } }), 'Website saved', async () => { closeModal(); await after(); });
-    };
-    return undefined;
+    document.getElementById('w-save').onclick = () => run(() => api(`/api/websites/${w.id}`, { method: 'PUT', body: {
+      business_name: val('w-name'), tagline: val('w-tag'), about: val('w-about'), hours: val('w-hours').split('\n'), address: val('w-address'), phone: val('w-phone'), demo: document.getElementById('w-demo').checked,
+      items: [...list.children].map((d) => Object.fromEntries([...d.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value]))),
+    } }), 'Website saved', async () => { closeModal(); await after(); });
   }
+
+  // ---------- business details: what the agents may use ----------
+  const reviewsToText = (list) => (list || []).map((r) => `${r.author} | ${r.platform || 'Google'} | ${r.rating || 5} | ${r.url || ''}\n${r.quote}`).join('\n\n');
+  const textToReviews = (t) => String(t || '').split(/\n\s*\n/).map((block) => { const [head, ...rest] = block.trim().split('\n'); const [author = '', platform = 'Google', rating = '5', url = ''] = (head || '').split('|').map((x) => x.trim()); return { author, platform, rating: Number(rating) || 5, url, quote: rest.join(' ').trim() }; }).filter((r) => r.author && r.quote);
+  const storyToText = (list) => (list || []).map((s) => `${s.fact} | ${s.source}`).join('\n');
+  const textToStory = (t) => String(t || '').split('\n').map((l) => { const [fact, source = ''] = l.split('|').map((x) => x.trim()); return { fact, source }; }).filter((s) => s.fact);
+
+  async function openDetails(leadId, after) {
+    const { lead: l, details: d, photos } = await api(`/api/leads/${leadId}/details`);
+    const f = d.facts || {};
+    const fact = (k, label, hint) => `<div><label for="d-${k}">${label}</label><input type="text" id="d-${k}" style="width:100%" placeholder="${esc(hint)}" value="${esc(f[k] || '')}"></div>`;
+    const site = (await api('/api/websites')).find((w) => w.lead_id === leadId && w.template === 'cinematic');
+    modal(`<h2 style="margin:0 0 4px">Business details: ${esc(l.name)}</h2>
+      <p class="muted small">${esc([l.category, l.address, l.phone, l.email].filter(Boolean).join(' · '))}. The agents use only what you put here and what OpenStreetMap lists. <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${l.name} ${l.address || 'Riga'}`)}" target="_blank">Open on Google Maps</a> to copy the real menu and reviews.</p>
+      <h3>Menu, services or prices</h3>
+      <p class="muted small">One line per item: <code>Name | description | price | tags</code>, a category starts with <code>## Name</code>. Only what you have seen; leave a price empty if you're not sure.</p>
+      <textarea id="d-menu" style="min-height:140px;font-family:monospace;font-size:12.5px" placeholder="## Coffee&#10;Flat white | Double shot, steamed milk | 3.50 | &#10;## Cakes&#10;Honey cake | | 4.20 | V">${esc(menuToText(d.menu))}</textarea>
+      <h3 style="margin-top:12px">Real reviews</h3>
+      <p class="muted small">Copy them word for word. First line: <code>First name and initial | platform | stars | link</code>, then the review. A blank line between reviews.</p>
+      <textarea id="d-reviews" style="min-height:120px;font-size:13px" placeholder="Anna K. | Google | 5 | https://maps.google.com/...&#10;Great coffee and very friendly staff.">${esc(reviewsToText(d.reviews))}</textarea>
+      <h3 style="margin-top:12px">Facts for the story</h3>
+      <p class="muted small">One per line: <code>fact | where you saw it</code>. For example, the year they opened, from their Facebook page.</p>
+      <textarea id="d-story" style="min-height:70px;font-size:13px">${esc(storyToText(d.story))}</textarea>
+      <h3 style="margin-top:12px">Questions the chatbot can answer</h3>
+      <div class="grid g2">${fact('parking', 'Parking', 'Street parking on …')}${fact('wifi', 'Wifi', 'Free wifi.')}${fact('dogs', 'Pets', 'Dogs welcome on the terrace.')}${fact('access', 'Access', 'Step-free entrance.')}${fact('vegan', 'Vegan or vegetarian', 'Oat milk for any drink.')}${fact('retail', 'Things to take home', 'Coffee beans to take home.')}</div>
+      <div class="grid g2" style="margin-top:8px"><div><label for="d-book">Bookings on the website</label><select id="d-book" style="width:100%"><option value="">Decide by the kind of business</option><option value="yes" ${d.takesBookings === true ? 'selected' : ''}>Yes, show the booking form</option><option value="no" ${d.takesBookings === false ? 'selected' : ''}>No, no booking form</option></select></div>
+      <div><label for="d-order">Online ordering link (Wolt, Bolt Food…)</label><input type="text" id="d-order" style="width:100%" value="${esc(d.orderUrl || '')}" placeholder="https://"></div></div>
+      <label for="d-notes">Notes for Arturs</label><textarea id="d-notes" style="min-height:60px">${esc(d.notes || '')}</textarea>
+      <h3 style="margin-top:12px">Photos of this business (${photos.length})</h3>
+      <div class="photo-grid">${photos.map((ph) => `<figure><img src="${esc(ph.src)}" alt=""><figcaption>${ph.role === 'hero' ? '<b>Opening shot</b> · ' : ''}${esc(ph.source || '')}</figcaption></figure>`).join('') || '<p class="muted small">None yet. Add them on the Photos page (only with the owner\'s permission).</p>'}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary" id="d-save">Save details</button>${site ? '<button class="btn" id="d-save-build">Save and rebuild the website</button>' : ''}<a class="btn" href="#photos?lead=${l.id}">Add photos</a></div>`);
+    const v = (id) => document.getElementById(id).value;
+    const body = () => ({
+      menu: textToMenu(v('d-menu')), reviews: textToReviews(v('d-reviews')), story: textToStory(v('d-story')),
+      facts: Object.fromEntries(['parking', 'wifi', 'dogs', 'access', 'vegan', 'retail'].map((k) => [k, v(`d-${k}`)])),
+      takesBookings: v('d-book') === 'yes' ? true : v('d-book') === 'no' ? false : null, orderUrl: v('d-order'), notes: v('d-notes'),
+    });
+    document.getElementById('d-save').onclick = () => run(() => api(`/api/leads/${leadId}/details`, { method: 'PUT', body: body() }), 'Details saved. The next website build uses them.', async () => { closeModal(); if (after) await after(); });
+    const sb = document.getElementById('d-save-build');
+    if (sb) sb.onclick = async () => {
+      sb.disabled = true; sb.textContent = 'Rebuilding…';
+      await run(async () => { await api(`/api/leads/${leadId}/details`, { method: 'PUT', body: body() }); return post(`/api/websites/${site.id}/rebuild`, { words: true, photos: photos.length > 0 }); }, 'Saved and rebuilt', async () => { closeModal(); if (after) await after(); });
+    };
+  }
+  window.openBusinessDetails = (id) => openDetails(id, null);
 
   // ---------- search report ----------
   async function viewPackage(params) {
@@ -150,12 +262,13 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
         </div>
         <div class="toolbar"><input type="text" id="pj-q" placeholder="Search shops" style="min-width:200px" value="${esc(state.q)}"><span class="muted small">${shops.length} shop(s)</span></div>
         <div class="panel" style="padding:0;overflow:auto"><table class="list"><thead><tr><th>Shop</th><th>Contact</th><th>Need</th><th>Look</th><th>Email</th><th>Message</th><th>Website</th><th>Chatbot</th><th>Checked</th><th>Follow-up</th><th>Sent</th><th>Replies</th></tr></thead><tbody>
-        ${shops.map((s) => { const l = s.lead; return `<tr><td><b>${esc(l.name)}</b><div class="small muted">${esc([l.category, l.address].filter(Boolean).join(' · '))}</div>${l.hours ? `<div class="small muted">${esc(l.hours)}</div>` : ''}</td>
+        ${shops.map((s) => { const l = s.lead; return `<tr><td><b>${esc(l.name)}</b> <a href="#" class="small" data-biz="${l.id}">details</a><div class="small muted">${esc([l.category, l.address].filter(Boolean).join(' · '))}</div>${l.hours ? `<div class="small muted">${esc(l.hours)}</div>` : ''}</td>
           <td class="small">${[l.email && esc(l.email), l.phone && esc(l.phone), l.instagram && 'Instagram', l.facebook && 'Facebook'].filter(Boolean).join('<br>') || '-'}</td>
           <td class="small">${esc(l.need || '-')}</td><td class="small">${esc(s.look)}</td><td>${step(s.email)}</td><td>${step(s.message)}</td>
           <td>${s.site_path ? link(s.site_path, s.website) : step(s.website)}</td><td>${step(s.chatbot)}</td><td title="${esc(s.checked_note)}">${step(s.checked)}</td><td>${step(s.followup)}</td><td class="small">${esc(s.sent)}</td><td>${s.replies ? `<a href="#mail?box=received">${s.replies}</a>` : 0}</td></tr>`; }).join('') || '<tr><td colspan="12" class="empty">Andris has not passed any shops on yet.</td></tr>'}
         </tbody></table></div>`;
       wireTasks();
+      $view.querySelectorAll('[data-biz]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); openDetails(Number(a.dataset.biz), load); }));
       const q = document.getElementById('pj-q');
       q.oninput = (e) => { state.q = e.target.value; draw(); const n = document.getElementById('pj-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
       document.getElementById('pj-csv').onclick = () => {
@@ -178,34 +291,114 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
   async function viewWebsites() {
     const state = { q: '', show: '' };
     let all = [];
+    const card = (w) => {
+      const lk = w.look;
+      const sw = lk ? ['bg', 'bg2', 'ink', 'accent', 'accent2'].map((k) => `<span class="sw" style="background:${esc(lk.colors[k])}" title="${k} ${esc(lk.colors[k])}"></span>`).join('') : '';
+      return `<article class="panel site-card" data-w="${w.id}">
+        <a class="site-shot" href="${esc(w.path)}" target="_blank" style="${lk?.hero ? `background-image:url('${esc(lk.hero)}?w=700&q=70&auto=format')` : ''}">
+          ${lk ? `<span class="site-name" style="font-family:'${esc(lk.fonts.display)}',serif;color:${esc(lk.colors.ink)};background:${esc(lk.colors.bg)}cc">${esc(w.name)}</span>` : `<span class="site-name">${esc(w.name)}</span>`}
+        </a>
+        <div class="site-meta"><div><b>${esc(w.name)}</b> ${badge(w.state)}<div class="small muted">${esc(w.kind)} · ${lk ? `${esc(lk.fonts.display)} and ${esc(lk.fonts.body)} · ${esc(lk.mood)} · ${esc(lk.particles)}` : 'older simple page'}</div></div><div class="swatches">${sw}</div></div>
+        <div class="small muted">${esc(w.email || '')}${w.lead_status ? ` · ${esc(w.lead_status)}` : ''}${w.bookings ? ` · <a href="#bookings?site=${esc(w.slug)}">${w.bookings} booking(s)</a>` : ''} · made ${fmt(w.created_at)}${w.edited_at ? `, edited ${fmt(w.edited_at)}` : ''}</div>
+        <div class="actions"><a class="btn small" href="${esc(w.path)}" target="_blank">Open</a><button class="btn small primary" data-a="edit">Edit</button>${w.lead_id ? '<button class="btn small" data-a="details">Details and photos</button>' : ''}${w.template === 'simple' && w.lead_id ? '<button class="btn small" data-a="upgrade">Build the new website</button>' : ''}
+          ${w.status === 'draft' ? '<button class="btn small good" data-a="approve">Approve</button>' : w.status === 'offline' ? '<button class="btn small" data-a="online">Put online</button>' : w.online ? '<button class="btn small" data-a="copy">Copy address</button><button class="btn small danger" data-a="offline">Take offline</button>' : ''}</div>
+      </article>`;
+    };
     const draw = () => {
       const list = all.filter((w) => (!state.show || w.state === state.show) && (!state.q || `${w.name} ${w.slug}`.toLowerCase().includes(state.q.toLowerCase())));
       document.getElementById('ws-tiles').innerHTML = tiles([['Websites made', all.length], ['Online', all.filter((w) => w.online).length], ['Waiting for approval', all.filter((w) => w.status === 'draft').length], ['Bookings', all.reduce((s, w) => s + w.bookings, 0)]]);
-      document.getElementById('ws-body').innerHTML = list.map((w) => `<tr data-w="${w.id}"><td><b>${esc(w.name)}</b><div class="small muted">${esc(w.kind)} · ${esc(w.slug)}</div></td>
-        <td>${badge(w.state)}</td><td class="small">${link(w.path, w.status === 'draft' ? 'Open preview' : 'Open website')}${w.online ? `<br><button class="btn small" data-a="copy">Copy address</button>` : ''}</td>
-        <td class="small">${esc(w.email || '-')}<div class="muted">${esc(w.lead_status || '')}</div></td><td>${w.bookings ? `<a href="#bookings?site=${esc(w.slug)}">${w.bookings}</a>` : 0}</td>
-        <td class="small">${fmt(w.created_at)}${w.edited_at ? `<div class="muted">edited ${fmt(w.edited_at)}</div>` : ''}</td>
-        <td><div class="actions"><button class="btn small primary" data-a="edit">Edit</button>${w.status === 'draft' ? '<button class="btn small good" data-a="approve">Approve</button>' : w.status === 'offline' ? '<button class="btn small" data-a="online">Put online</button>' : w.online ? '<button class="btn small danger" data-a="offline">Take offline</button>' : ''}</div></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No websites match.</td></tr>';
-      document.querySelectorAll('#ws-body tr[data-w]').forEach((tr) => {
-        const w = all.find((x) => String(x.id) === tr.dataset.w);
-        const on = (a, fn) => { const b = tr.querySelector(`[data-a="${a}"]`); if (b) b.onclick = fn; };
+      const body = document.getElementById('ws-body');
+      body.innerHTML = list.map(card).join('') || '<div class="panel empty">No websites match.</div>';
+      body.querySelectorAll('[data-w]').forEach((el) => {
+        const w = all.find((x) => String(x.id) === el.dataset.w);
+        const on = (a, fn) => { const b = el.querySelector(`[data-a="${a}"]`); if (b) b.onclick = fn; };
         on('edit', () => editWebsite(w, load));
+        on('details', () => openDetails(w.lead_id, load));
         on('copy', () => navigator.clipboard.writeText(w.url).then(() => toast('Copied')));
         on('approve', () => run(() => post(`/api/outputs/${w.id}/decide`, { action: 'approve' }), (r) => (r.created ? `Approved. Next: ${r.created.task_id} for ${r.created.agent}` : 'Approved and online'), load));
         on('offline', () => confirm(`Take ${w.name} offline? Visitors will no longer see it.`) && run(() => post(`/api/websites/${w.id}/offline`), 'Offline', load));
         on('online', () => run(() => post(`/api/websites/${w.id}/online`), 'Online', load));
+        on('upgrade', () => { toast('Arturs is building it. This takes about a minute.'); run(() => post(`/api/websites/${w.id}/rebuild`, {}), 'Built with the new template', load); });
       });
     };
     const load = async () => { all = await api('/api/websites'); if (parseHash().view === 'websites') draw(); };
     $view.innerHTML = `
-      <div class="page-head"><div><h1>Websites</h1><p>Every website the agency has made. Edit the name, texts, items, hours, contacts and colours here.</p></div><a class="btn" href="#ledger?tab=websites">Google Sheet</a></div>
+      <div class="page-head"><div><h1>Websites</h1><p>Every website the agency has made, each with its own look. Open, edit, or rebuild with a new look, new photos or new words.</p></div><div style="display:flex;gap:8px"><a class="btn" href="#photos">Photos</a><a class="btn" href="#ledger?tab=websites">Google Sheet</a></div></div>
       <div id="ws-tiles"></div>
       <div class="toolbar"><input type="text" id="ws-q" placeholder="Search by name" style="min-width:200px"><select id="ws-show"><option value="">All</option><option>Waiting for approval</option><option>New version waiting</option><option>Online</option><option>Offline</option></select></div>
-      <div class="panel" style="padding:0;overflow:auto"><table class="list"><thead><tr><th>Name</th><th>State</th><th>Page</th><th>Client</th><th>Bookings</th><th>Made</th><th></th></tr></thead><tbody id="ws-body"></tbody></table></div>`;
+      <div class="site-grid" id="ws-body"></div>`;
     document.getElementById('ws-q').oninput = (e) => { state.q = e.target.value; draw(); };
     document.getElementById('ws-show').oninput = (e) => { state.show = e.target.value; draw(); };
     await load();
-    live(load, 15000);
+    live(load, 20000);
+  }
+
+  // ---------- Photos ----------
+  // Resize in the browser before upload, so a phone photo becomes a sensible web image.
+  const shrink = (file) => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1800 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', 0.84));
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => reject(new Error('That file is not an image.'));
+    img.src = URL.createObjectURL(file);
+  });
+  const GROUP_NAMES = { coffee: 'Cafes', bakery: 'Bakeries', restaurant: 'Restaurants', fastfood: 'Pizza, grill, street food', bar: 'Bars and pubs', dessert: 'Desserts and pastry', beauty: 'Hair and beauty', florist: 'Florists', fitness: 'Fitness', health: 'Dentists and opticians', repair: 'Car and bike repair', shop: 'Shops', pet: 'Pets and vets', hotel: 'Guest houses', tattoo: 'Tattoo' };
+
+  async function viewPhotos(params) {
+    const group = params.get('group') || '';
+    const leadId = params.get('lead') || '';
+    const r = await api(`/api/photos?${new URLSearchParams({ ...(group ? { group } : {}), ...(leadId ? { lead: leadId } : {}) })}`);
+    const leads = leadId || !group ? await api('/api/leads?limit=2000') : [];
+    const lead = leadId ? leads.find((l) => String(l.id) === leadId) : null;
+    const pic = (p, extra = '') => `<figure${p.hidden ? ' class="is-hidden"' : ''}><a href="${esc(p.src)}${/unsplash/.test(p.src) ? '?w=1600' : ''}" target="_blank"><img src="${esc(p.src)}${/unsplash/.test(p.src) ? '?w=400&q=60&auto=format' : ''}" alt="${esc(p.alt || p.subject || '')}" loading="lazy"></a><figcaption>${p.opening ? '<b>Opening shot</b> · ' : p.role === 'hero' ? '<b>Opening shot</b> · ' : ''}${esc(p.subject || p.alt || '')}${p.by ? ` · ${esc(p.by)}` : ''}${p.lead_name ? ` · <b>${esc(p.lead_name)}</b>` : p.group_key ? ` · ${esc(GROUP_NAMES[p.group_key] || p.group_key)}` : ''}</figcaption>${extra}</figure>`;
+    $view.innerHTML = `
+      <div class="page-head"><div><h1>Photos</h1><p>The photos the agents use. A business's own photos come first, then the ones you add for a kind of business, then the free library (Unsplash, every photographer credited on the site).</p></div></div>
+      <div class="toolbar"><div class="seg" style="flex-wrap:wrap">${['', ...r.groups].map((g) => `<button data-g="${g}" class="${g === group && !leadId ? 'on' : ''}">${g ? esc(GROUP_NAMES[g] || g) : 'Added by you'}</button>`).join('')}</div></div>
+      <form class="panel" id="ph-form" style="margin-bottom:14px">
+        <h3>Add a photo</h3>
+        <p class="muted small">Use a business's own photos only with the owner's permission, or photos you are free to use. Say where each one comes from.</p>
+        <div class="grid g2">
+          <div><label for="ph-for">For</label><select id="ph-for" style="width:100%"><option value="">A kind of business…</option>${r.groups.map((g) => `<option value="g:${g}" ${g === group ? 'selected' : ''}>All ${esc((GROUP_NAMES[g] || g).toLowerCase())}</option>`).join('')}${leads.map((l) => `<option value="l:${l.id}" ${String(l.id) === leadId ? 'selected' : ''}>${esc(l.name)}${l.address ? ` (${esc(l.address)})` : ''}</option>`).join('')}</select></div>
+          <div><label for="ph-role">Use it as</label><select id="ph-role" style="width:100%"><option value="photo">A photo on the page</option><option value="hero">The opening shot</option></select></div>
+          <div><label for="ph-file">Image file</label><input type="file" id="ph-file" accept="image/*" multiple></div>
+          <div><label for="ph-url">or an image address (https)</label><input type="text" id="ph-url" style="width:100%" placeholder="https://"></div>
+          <div><label for="ph-source">Where it comes from</label><input type="text" id="ph-source" style="width:100%" placeholder="Sent by the owner, or the page address" required></div>
+          <div><label for="ph-licence">Permission</label><input type="text" id="ph-licence" style="width:100%" value="Permission from the owner"></div>
+          <div style="grid-column:1/-1"><label for="ph-alt">What it shows</label><input type="text" id="ph-alt" style="width:100%" placeholder="Flat white on the window table"></div>
+        </div>
+        <button class="btn primary" type="submit" style="margin-top:12px">Add photo</button>
+      </form>
+      ${lead ? `<div class="notice">Showing photos of <b>${esc(lead.name)}</b>. <a href="#" id="ph-details">Business details</a></div>` : ''}
+      ${r.library ? `<h2 style="margin:6px 0 10px">Opening-shot candidates (${r.library.heroes.length})</h2><div class="photo-grid">${r.library.heroes.map((p) => pic(p, `<button class="btn small" data-hide="${esc(p.id)}">Don't use</button>`)).join('')}</div>
+        <h2 style="margin:16px 0 10px">Library photos (${r.library.photos.length})</h2><div class="photo-grid">${r.library.photos.map((p) => pic(p, `<button class="btn small" data-hide="${esc(p.id)}">Don't use</button>`)).join('')}</div>` : ''}
+      <h2 style="margin:16px 0 10px">Added by you (${r.added.length})</h2>
+      <div class="photo-grid">${r.added.map((p) => pic(p, `<button class="btn small danger" data-del="${p.id}">Remove</button>`)).join('') || '<div class="panel empty">None yet.</div>'}</div>`;
+    $view.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => (location.hash = b.dataset.g ? `#photos?group=${b.dataset.g}` : '#photos')));
+    const d = document.getElementById('ph-details');
+    if (d) d.onclick = (e) => { e.preventDefault(); openDetails(lead.id, () => viewPhotos(params)); };
+    $view.querySelectorAll('[data-hide]').forEach((b) => (b.onclick = () => run(() => post(`/api/photos/library/${b.dataset.hide}`, { hide: true }), 'The agents will not use it', () => viewPhotos(params))));
+    $view.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => confirm('Remove this photo? Websites already built keep showing it until rebuilt.') && run(() => api(`/api/photos/${b.dataset.del}`, { method: 'DELETE' }), 'Removed', () => viewPhotos(params))));
+    document.getElementById('ph-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const target = document.getElementById('ph-for').value;
+      if (!target) return toast('Choose a business or a kind of business.');
+      const base = { [target.startsWith('l:') ? 'leadId' : 'group']: target.slice(2), role: document.getElementById('ph-role').value, source: document.getElementById('ph-source').value, licence: document.getElementById('ph-licence').value, alt: document.getElementById('ph-alt').value };
+      const files = [...document.getElementById('ph-file').files];
+      const url = document.getElementById('ph-url').value.trim();
+      if (!files.length && !url) return toast('Choose an image file or give an address.');
+      try {
+        for (const f of files) await post('/api/photos', { ...base, dataUrl: await shrink(f) });
+        if (url) await post('/api/photos', { ...base, url });
+        toast('Added. The agents use it from the next website they build.');
+        viewPhotos(params);
+      } catch (err) { toast(err.message); }
+    };
   }
 
   // ---------- Company mail ----------
@@ -277,5 +470,5 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
     }
   }
 
-  return { projects: viewProjects, project: viewProject, package: viewPackage, websites: viewWebsites, mail: viewMail, ledger: viewLedger };
+  return { photos: viewPhotos, projects: viewProjects, project: viewProject, package: viewPackage, websites: viewWebsites, mail: viewMail, ledger: viewLedger };
 };

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Halden Coffee — Cinematic Template</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/sections.css">
+</head>
+<body>
+
+  <!-- MODULE: Preloader (counts up while the hero photo loads, then lifts away) -->
+  <div class="loader" id="loader">
+    <div class="loader__brand">Halden</div>
+    <div class="loader__count" id="loaderCount">0</div>
+    <div class="loader__line"><span id="loaderLine"></span></div>
+  </div>
+
+  <!-- MODULE: Custom cursor (hidden on touch screens) -->
+  <div class="cursor" aria-hidden="true"><div class="cursor__dot"></div><div class="cursor__ring"><span class="cursor__label"></span></div></div>
+
+  <!-- NAV -->
+  <header class="nav" id="nav">
+    <a href="#top" class="nav__logo">Halden</a>
+    <nav class="nav__links">
+      <a href="#story">Story</a>
+      <a href="#menu">Menu</a>
+      <a href="#reserve">Reserve</a>
+      <a href="#reviews">Reviews</a>
+      <a href="#visit">Visit</a>
+    </nav>
+    <a href="#reserve" class="btn btn--small">Book a table</a>
+  </header>
+
+  <!-- MODULE: Scroll-scrubbed hero.
+       Plays a frame sequence (or the built-in canvas animation) as you scroll.
+       Set your frames in js/main.js -> HERO_FRAMES. -->
+  <section class="hero" id="top">
+    <div class="hero__sticky">
+      <canvas class="hero__canvas" id="heroCanvas"></canvas>
+      <div class="hero__shade"></div>
+      <div class="hero__content">
+        <p class="eyebrow" data-hero-fade="in-out">Small-batch roastery · Est. 2014</p>
+        <h1 class="hero__title glitch" data-text="Slow coffee.">Slow coffee.</h1>
+        <p class="hero__sub" data-hero-fade="in-out">Roasted twice a week. Poured by hand.</p>
+      </div>
+      <div class="hero__late" data-hero-fade="late">
+        <h2 class="display">Every cup has a story.</h2>
+        <a href="#menu" class="btn">Explore the menu</a>
+      </div>
+      <div class="scroll-hint" data-hero-fade="out">Scroll</div>
+      <div class="hero__progress"><span id="heroProgress"></span></div>
+    </div>
+  </section>
+
+  <!-- MODULE: Kinetic marquee (moves with scroll) -->
+  <section class="marquee" aria-hidden="true">
+    <div class="marquee__track" data-marquee="1">
+      <span>Single origin</span><span>✦</span><span>Roasted in-house</span><span>✦</span><span>Hand poured</span><span>✦</span><span>Single origin</span><span>✦</span><span>Roasted in-house</span><span>✦</span><span>Hand poured</span><span>✦</span>
+    </div>
+    <div class="marquee__track marquee__track--outline" data-marquee="-1">
+      <span>Ethiopia</span><span>✦</span><span>Colombia</span><span>✦</span><span>Kenya</span><span>✦</span><span>Guatemala</span><span>✦</span><span>Ethiopia</span><span>✦</span><span>Colombia</span><span>✦</span><span>Kenya</span><span>✦</span><span>Guatemala</span><span>✦</span>
+    </div>
+  </section>
+
+  <!-- MODULE: Reveal text (word by word) + typewriter + SVG draw -->
+  <section class="story section" id="story">
+    <div class="story__text">
+      <p class="eyebrow">Our story</p>
+      <h2 class="display reveal-words">We started with one drum roaster and a rented garage in Newtown.</h2>
+      <p class="lead reveal-up">Ten years later we still roast every batch ourselves, in small lots, so the beans you drink this week were green coffee last week.</p>
+      <p class="typewriter" data-typewriter="Roast on Monday.|Rest on Tuesday.|Pour on Wednesday."></p>
+    </div>
+    <div class="story__art">
+      <!-- MODULE: Photo reveal + parallax. Photo: Unsplash (Nhung Le) -->
+      <figure class="photo-reveal" data-parallax="0.12">
+        <img src="https://images.unsplash.com/photo-1770462583469-d254dedb83e5?w=1400&q=80&auto=format" alt="Barista working beside a coffee roaster in a dim cafe" loading="lazy">
+      </figure>
+      <svg class="draw-svg draw-svg--overlay" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <!-- Cup -->
+        <path d="M90 170 h200 v40 c0 70 -45 120 -100 120 s-100 -50 -100 -120 z"/>
+        <path d="M290 190 c40 0 50 50 10 70 l-15 6"/>
+        <path d="M60 345 h260"/>
+        <!-- Steam -->
+        <path d="M150 145 c-20 -25 20 -40 0 -70 s20 -40 0 -60"/>
+        <path d="M195 145 c-20 -25 20 -40 0 -70 s20 -40 0 -60"/>
+        <path d="M240 145 c-20 -25 20 -40 0 -70 s20 -40 0 -60"/>
+        <!-- Beans -->
+        <ellipse cx="335" cy="320" rx="16" ry="11" transform="rotate(-25 335 320)"/>
+        <path d="M322 326 c8 -4 18 -8 26 -12"/>
+        <ellipse cx="45" cy="315" rx="14" ry="10" transform="rotate(20 45 315)"/>
+        <path d="M33 311 c8 4 16 6 24 8"/>
+      </svg>
+    </div>
+  </section>
+
+  <!-- MODULE: Count-up stats -->
+  <section class="stats section">
+    <div class="stat"><span class="stat__num" data-count="10">0</span><span class="stat__label">years roasting</span></div>
+    <div class="stat"><span class="stat__num" data-count="14">0</span><span class="stat__label">origins this season</span></div>
+    <div class="stat"><span class="stat__num" data-count="2400" data-suffix="+">0</span><span class="stat__label">cups a week</span></div>
+  </section>
+
+  <!-- MODULE: Pinned horizontal scroll. The section pins and the cards slide sideways.
+       Height (.process) controls how long it stays pinned. -->
+  <section class="process" id="process">
+    <div class="process__sticky">
+      <div class="process__intro">
+        <p class="eyebrow">From bean to cup</p>
+        <h2 class="display">Four steps.<br>No shortcuts.</h2>
+        <div class="process__bar"><span id="processBar"></span></div>
+      </div>
+      <div class="process__track" id="processTrack">
+        <article class="process__card" data-tilt>
+          <img src="https://images.unsplash.com/photo-1749105504714-e36eb43eeaea?w=1000&q=80&auto=format" alt="Coffee beans turning in a roaster" loading="lazy">
+          <div class="process__text"><span>01</span><h3>Roast</h3><p>Small batches every Monday and Thursday, profiled for each origin.</p></div>
+        </article>
+        <article class="process__card" data-tilt>
+          <img src="https://images.unsplash.com/photo-1789700736868-519896438163?w=1000&q=80&auto=format" alt="Roasted beans seen through the roaster window" loading="lazy">
+          <div class="process__text"><span>02</span><h3>Rest</h3><p>Beans rest five to seven days so the flavour settles before we brew.</p></div>
+        </article>
+        <article class="process__card" data-tilt>
+          <img src="https://images.unsplash.com/photo-1789009547716-bd710193c25d?w=1000&q=80&auto=format" alt="Coffee grinder hopper full of beans" loading="lazy">
+          <div class="process__text"><span>03</span><h3>Grind</h3><p>Dialled in every morning and checked again after lunch.</p></div>
+        </article>
+        <article class="process__card" data-tilt>
+          <img src="https://images.unsplash.com/photo-1761210784123-800f8e8a9b63?w=1000&q=80&auto=format" alt="A cup of espresso on marble" loading="lazy">
+          <div class="process__text"><span>04</span><h3>Pour</h3><p>Weighed, timed and tasted before it reaches you.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODULE: Accordion slider (hover / tap to expand; stacks vertically on mobile).
+       Replace each panel's background with an image:
+       style="--img:url('images/your-photo.jpg')" -->
+  <section class="menu section" id="signatures">
+    <div class="section__head">
+      <p class="eyebrow">Signatures</p>
+      <h2 class="display reveal-words">Four things we do well.</h2>
+    </div>
+    <div class="accordion">
+      <article class="accordion__panel is-active" style="--hue: 28; --img: url('https://images.unsplash.com/photo-1609050471053-8636409f9f5b?w=1400&q=80&auto=format')">
+        <div class="accordion__body">
+          <span class="accordion__num">01</span>
+          <h3>Espresso</h3>
+          <p>House blend, 18g in, 36g out. Chocolate and stone fruit.</p>
+          <span class="accordion__price">$4.5</span>
+        </div>
+      </article>
+      <article class="accordion__panel" style="--hue: 12; --img: url('https://images.unsplash.com/photo-1758221052634-33f352d1318b?w=1400&q=80&auto=format')">
+        <div class="accordion__body">
+          <span class="accordion__num">02</span>
+          <h3>Pour over</h3>
+          <p>Rotating single origin, brewed to order on a V60.</p>
+          <span class="accordion__price">$7</span>
+        </div>
+      </article>
+      <article class="accordion__panel" style="--hue: 40; --img: url('https://images.unsplash.com/photo-1562447457-579fc34967fb?w=1400&q=80&auto=format')">
+        <div class="accordion__body">
+          <span class="accordion__num">03</span>
+          <h3>Cold brew</h3>
+          <p>Steeped 18 hours. Served over one big ice cube.</p>
+          <span class="accordion__price">$6</span>
+        </div>
+      </article>
+      <article class="accordion__panel" style="--hue: 350; --img: url('https://images.unsplash.com/photo-1571157577110-493b325fdd3d?w=1400&q=80&auto=format')">
+        <div class="accordion__body">
+          <span class="accordion__num">04</span>
+          <h3>Bakery</h3>
+          <p>Baked each morning by the bakery next door.</p>
+          <span class="accordion__price">from $5</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- MODULE: Full menu with tabs. Items come from js/data.js -->
+  <section class="fullmenu section" id="menu">
+    <div class="section__head">
+      <p class="eyebrow">Full menu</p>
+      <h2 class="display reveal-words">Everything we pour and bake.</h2>
+    </div>
+    <div class="tabs" role="tablist" id="menuTabs"></div>
+    <div class="fullmenu__list" id="menuList"></div>
+    <p class="fullmenu__note">Oat, almond and soy milk +$0.80 · Extra shot +$0.80 · V vegetarian · VG vegan · GF gluten free</p>
+  </section>
+
+  <!-- MODULE: Image trail (move the mouse over this section).
+       Add your own images in js/main.js -> TRAIL_IMAGES. -->
+  <section class="trail section" id="trail">
+    <div class="trail__inner">
+      <p class="eyebrow">Behind the counter</p>
+      <h2 class="display">Move your cursor<br>around here.</h2>
+    </div>
+  </section>
+
+  <!-- MODULE: Flip cards (testimonials) -->
+  <section class="reviews section" id="reviews">
+    <div class="section__head">
+      <p class="eyebrow">Reviews</p>
+      <h2 class="display reveal-words">What regulars say.</h2>
+    </div>
+    <div class="flip-grid">
+      <div class="flip" tabindex="0">
+        <div class="flip__inner">
+          <div class="flip__face flip__front"><span class="flip__stars">★★★★★</span><h3>"Best flat white in the suburb."</h3><span class="flip__hint">Hover or tap</span></div>
+          <div class="flip__face flip__back"><p>I've been coming every morning for three years. They remember my order before I get to the counter.</p><span>— Maya R.</span></div>
+        </div>
+      </div>
+      <div class="flip" tabindex="0">
+        <div class="flip__inner">
+          <div class="flip__face flip__front"><span class="flip__stars">★★★★★</span><h3>"The pour over changed my mind."</h3><span class="flip__hint">Hover or tap</span></div>
+          <div class="flip__face flip__back"><p>I thought filter coffee was weak. The Ethiopian they had last month tasted like blueberries.</p><span>— Tom K.</span></div>
+        </div>
+      </div>
+      <div class="flip" tabindex="0">
+        <div class="flip__inner">
+          <div class="flip__face flip__front"><span class="flip__stars">★★★★★</span><h3>"Worth the queue."</h3><span class="flip__hint">Hover or tap</span></div>
+          <div class="flip__face flip__back"><p>Saturday mornings get busy, but the line moves fast and the pastries sell out for a reason.</p><span>— Priya S.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODULE: Reservation form. Logic in js/reservation.js -->
+  <section class="reserve section" id="reserve">
+    <div class="reserve__grid">
+      <div class="reserve__side">
+        <p class="eyebrow">Reservations</p>
+        <h2 class="display reveal-words">Save yourself a seat.</h2>
+        <p class="lead reveal-up">Tables for up to 10. For bigger groups, ask the chat assistant or call us.</p>
+        <figure class="photo-reveal reserve__photo" data-parallax="0.08">
+          <img src="https://images.unsplash.com/photo-1670404161056-5f160757fac3?w=1000&q=80&auto=format" alt="A person drinking coffee at a cafe table" loading="lazy">
+        </figure>
+        <div class="reserve__bookings" id="myBookings" hidden>
+          <h4>Your bookings</h4>
+          <ul id="myBookingsList"></ul>
+        </div>
+      </div>
+      <form class="reserve__card" id="reserveForm" novalidate>
+        <div class="reserve__fields">
+          <div class="field-row">
+            <label class="field"><span>Date</span><input type="date" name="date" required></label>
+            <label class="field"><span>Time</span><select name="time" required><option value="">Pick a date first</option></select></label>
+          </div>
+          <div class="field">
+            <span>Guests</span>
+            <div class="stepper">
+              <button type="button" data-step="-1" aria-label="Fewer guests">−</button>
+              <input type="number" name="guests" value="2" min="1" max="10" readonly>
+              <button type="button" data-step="1" aria-label="More guests">+</button>
+            </div>
+          </div>
+          <label class="field"><span>Name</span><input type="text" name="name" autocomplete="name" required></label>
+          <div class="field-row">
+            <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required></label>
+            <label class="field"><span>Phone</span><input type="tel" name="phone" autocomplete="tel" required></label>
+          </div>
+          <label class="field"><span>Notes (optional)</span><textarea name="notes" rows="2" placeholder="Allergies, high chair, a window seat"></textarea></label>
+          <p class="form-error" id="formError" role="alert"></p>
+          <button class="btn btn--block" type="submit"><span class="btn__label">Request booking</span></button>
+        </div>
+        <div class="reserve__done" id="reserveDone" hidden>
+          <div class="check"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+          <h3>You're booked in.</h3>
+          <p id="reserveSummary"></p>
+          <button type="button" class="btn btn--ghost" id="reserveAgain">Make another booking</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- MODULE: Social. Icon links come from js/data.js -> socials -->
+  <section class="social section" id="social">
+    <div class="social__head">
+      <div>
+        <p class="eyebrow">Follow along</p>
+        <h2 class="display">@haldencoffee</h2>
+      </div>
+      <div class="social__links" data-socials="large"></div>
+    </div>
+    <div class="social__grid">
+      <a href="https://www.instagram.com/" target="_blank" rel="noopener" data-tilt data-cursor="View"><img src="https://images.unsplash.com/photo-1625221960558-bb4a74a88632?w=700&q=80&auto=format" alt="Barista holding a coffee maker" loading="lazy"></a>
+      <a href="https://www.instagram.com/" target="_blank" rel="noopener" data-tilt data-cursor="View"><img src="https://images.unsplash.com/photo-1661491737029-3530d4f67563?w=700&q=80&auto=format" alt="Cup of coffee with steam" loading="lazy"></a>
+      <a href="https://www.instagram.com/" target="_blank" rel="noopener" data-tilt data-cursor="View"><img src="https://images.unsplash.com/photo-1639109287285-b5bff71fe681?w=700&q=80&auto=format" alt="Hand holding a cup of coffee" loading="lazy"></a>
+      <a href="https://www.instagram.com/" target="_blank" rel="noopener" data-tilt data-cursor="View"><img src="https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?w=700&q=80&auto=format" alt="Glass of iced coffee" loading="lazy"></a>
+      <a href="https://www.instagram.com/" target="_blank" rel="noopener" data-tilt data-cursor="View"><img src="https://images.unsplash.com/photo-1769265558535-b9fbd7e84477?w=700&q=80&auto=format" alt="Milk bottle and a jar of coffee beans" loading="lazy"></a>
+      <a href="https://www.instagram.com/" target="_blank" rel="noopener" data-tilt data-cursor="View"><img src="https://images.unsplash.com/photo-1625425404751-19b16c027511?w=700&q=80&auto=format" alt="Fresh bread on a cloth" loading="lazy"></a>
+    </div>
+  </section>
+
+  <!-- Visit / footer -->
+  <section class="visit section" id="visit">
+    <!-- Background photo: Unsplash (Ahmet Yüksek) -->
+    <div class="visit__bg" data-parallax="0.15" style="--img: url('https://images.unsplash.com/photo-1789009547716-bd710193c25d?w=1400&q=80&auto=format')"></div>
+    <div class="visit__grid">
+      <div>
+        <p class="eyebrow">Visit</p>
+        <h2 class="display reveal-words">Come by for a cup.</h2>
+        <a href="https://www.google.com/maps/search/?api=1&query=12+King+Street+Newtown+NSW" target="_blank" rel="noopener" class="btn magnetic">Get directions</a>
+        <a href="#reserve" class="btn btn--ghost">Book a table</a>
+      </div>
+      <div class="visit__info reveal-up">
+        <h4>Address</h4>
+        <p>12 King Street<br>Newtown NSW 2042</p>
+        <h4>Hours</h4>
+        <p>Mon–Fri 6:30am – 3pm<br>Sat–Sun 7:30am – 2pm</p>
+      </div>
+    </div>
+    <footer class="footer">
+      <span>© Halden Coffee</span>
+      <div class="footer__socials" data-socials="small"></div>
+      <span>Photos from Unsplash</span>
+    </footer>
+  </section>
+
+  <script src="js/data.js"></script>
+  <script src="js/reservation.js"></script>
+  <script src="js/chatbot.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

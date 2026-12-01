@@ -44,6 +44,12 @@ test('opening hours become days and bookable times, odd forms do not', () => {
   assert.equal(parseHours(''), null);
 });
 
+test('a stand-in subject is replaced', async () => {
+  const { goodSubject } = await import('../src/employees/prospects.js');
+  for (const s of ['MISSING', '', 'N/A', '[Subject]', 'TBD', 'undefined']) assert.equal(goodSubject(s, 'About the demo'), 'About the demo', s);
+  assert.equal(goodSubject('A free demo for Ziedonis', 'x'), 'A free demo for Ziedonis');
+});
+
 test('the demo link appears once and the opt-out is always there', () => {
   const t = finishText('See {{DEMO_LINK}} or DEMO_LINK', 'https://x.lv/a');
   assert.equal(t.split('https://x.lv/a').length, 2);
@@ -74,12 +80,13 @@ function net(t) {
     const b = JSON.parse(o.body);
     const props = b.response_format.json_schema.schema.properties;
     const ids = [...b.messages[1].content.matchAll(/lead_id (\d+)/g)].map((m) => Number(m[1]));
-    const words = lazy && props.sites ? '[Tagline]' : 'Coffee <b>here</b>';
-    if (props.sites) lazy = false;
+    const words = lazy && props.heroTitle ? '[Tagline]' : 'Coffee <b>here</b>';
+    if (props.heroTitle) lazy = false;
+    const two = (t) => [{ title: `${t} one`, text: 'A first step.' }, { title: `${t} two`, text: 'A second step.' }, { title: `${t} three`, text: 'A third step.' }, { title: `${t} four`, text: 'A fourth step.' }];
     const answer = props.categories ? { categories: ['cafe'], district: 'Riga', count: 10 }
-      : props.sites ? { sites: ids.map((id) => ({ lead_id: id, tagline: words, about: 'A cafe.', items: [{ name: 'Coffee', description: 'Example' }] })) }
+      : props.heroTitle ? { eyebrow: 'Cafe · Testa iela', heroTitle: words, heroSub: 'Coffee and cake.', heroLate: 'Come in.', heroButton: 'See the menu', marquee1: ['Coffee', 'Cake', 'Tea'], marquee2: ['Riga', 'Testa iela', 'Daily'], storyHead: 'A cafe on Testa iela.', storyLead: 'Coffee and cake. Open on weekdays.', typewriter: ['Coffee.', 'Cake.'], processEyebrow: 'A visit', processHead: 'Four steps.', process: two('Step'), signaturesHead: 'Four things.', signatures: two('Coffee'), menuHead: 'The menu.', trailHead: 'Look around.', reserveHead: 'Save a seat.', reserveLead: 'Pick a time.', visitHead: 'Come by.', sampleMenu: [{ category: 'Coffee', items: [{ name: 'Espresso', desc: 'Short and strong.', tags: [] }] }] }
         : props.items?.items?.properties?.email ? { items: ids.map((id) => ({ lead_id: id, subject: 'A demo for you', email: 'Hello, see DEMO_LINK', message: 'Hi DEMO_LINK' })) }
-          : props.looks ? { looks: ids.map((id) => ({ lead_id: id, look: 'night', reason: 'it fits' })) }
+          : props.looks ? { looks: ids.map((id) => ({ lead_id: id, look: 'brunch', reason: 'it fits' })) }
             : props.reply ? { reply: 'We open at 08:00.', booking_complete: true, name: 'A', contact: 'a@b.lv', when: 'today', party_size: '2' }
               : props.intent ? janis : {};
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) } }] }));
@@ -110,27 +117,30 @@ test('one task to Mara: a project, and all 8 employees work on every shop', asyn
   assert.match(d.log[0].note, /Ready for you\. 2 of 10 shops found/);
   assert.ok(d.log.some((x) => x.actor === 'Mara' && /Andris searches now/.test(x.note)));
   const s = d.shops.find((x) => x.lead.name === 'Solo Test');
-  assert.deepEqual([s.look, s.email, s.message, s.website, s.chatbot, s.followup], ['night', 'Waiting for approval', 'Waiting for approval', 'Waiting for approval', 'Added', 'Waiting for approval']);
+  assert.deepEqual([s.look, s.email, s.message, s.website, s.chatbot, s.followup], ['brunch', 'Waiting for approval', 'Waiting for approval', 'Waiting for approval', 'Added', 'Waiting for approval']);
   assert.equal(d.shops.find((x) => x.lead.name === 'Duo Test').followup, '-');
   assert.ok(['OK', 'Problems found'].includes(s.checked));
   const p = solo();
-  assert.match(readFileSync(join(SITES_DIR, p.site.client_slug, 'chatbot.json'), 'utf8'), /"demo": true/);
   const { tabRows: rows, PROJECTS_TAB } = await import('../src/ledger/tabs.js');
-  assert.ok(rows()[PROJECTS_TAB].some((r) => r[4] === 'Solo Test' && r[8] === 'hi@gmail.com' && r[13] === 'night'));
-  // The chatbot on a demo books nothing.
-  const { answerVisitor } = await import('../src/chat/visitor.js');
-  assert.equal((await answerVisitor(p.site.client_slug, [], 'Book a table')).booking, null);
+  assert.ok(rows()[PROJECTS_TAB].some((r) => r[4] === 'Solo Test' && r[8] === 'hi@gmail.com' && r[13] === 'brunch'));
   assert.equal(p.email.status, 'draft');
   assert.match(p.email.body, new RegExp(`https://agency.example/sites/${p.site.client_slug}/`));
   assert.equal(pack().find((x) => x.lead.name === 'Duo Test').email, null);
   assert.ok(pack().every((x) => x.message && x.site));
   const html = readFileSync(join(SITES_DIR, p.site.client_slug, p.site.path.split('/').pop()), 'utf8');
-  assert.match(html, /not the official website of Solo Test/);
-  assert.match(html, /Monday: 08:00-20:00/);
-  assert.match(html, /os-time/);
-  assert.match(html, /#c99a2e/); // Liva's look
-  assert.match(html, /widget\/chatbot\.js/);
-  assert.ok(!html.includes('<b>here</b>'));
+  assert.match(html, /Concept site prepared for Solo Test by OpenSign AI, not affiliated/);
+  assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
+  assert.match(html, /Mon–Fri 08:00 – 20:00/);
+  assert.match(html, /id="reserveForm"/);
+  assert.match(html, /family=Young\+Serif/); // Liva's look
+  assert.match(html, /\/tpl\/cinematic\/js\/chatbot\.js/);
+  assert.match(html, /images\.unsplash\.com\/photo-/);
+  assert.match(html, /Sample menu/);
+  assert.ok(!html.includes('<b>here</b>') && !/Halden|\$\d/.test(html));
+  const spec = JSON.parse(p.site.body);
+  assert.equal(spec.template, 'cinematic');
+  assert.ok(spec.sources.filter((x) => x.src).every((x) => x.by && x.source));
+  assert.match(p.qa.title, /^OK/, p.qa.body);
   // Running every task again makes nothing twice.
   const before = listOutputs({ limit: 1000 }).length;
   for (const k of d.tasks.filter((x) => x.agent === 'Elina' || x.agent === 'Arturs')) await (k.agent === 'Elina' ? runElina(getTask(k.task_id)) : runArturs(getTask(k.task_id)));
@@ -166,14 +176,16 @@ test('the email waits for its website, and approving a found demo starts no chat
 test('the Boss can edit a website, and the live page changes', () => {
   const w = listWebsites().find((x) => x.name === 'Solo Test');
   assert.equal(w.state, 'Online');
-  editWebsite(w.id, { business_name: 'Solo <Renamed>', items: [{ name: 'Cake', description: 'x', price: '3 EUR' }], hours: ['Every day 9-17'], theme: { main: '#112233', dark: 'bad' } });
+  editWebsite(w.id, { name: 'Solo <Renamed>', menu: [{ category: 'Cakes', items: [{ name: 'Cake', desc: 'x', price: '3' }] }], menuSample: false, hours: { 1: { open: '09:00', close: '17:00' } }, colors: { accent: '#112233', bg: 'bad' } });
   const html = readFileSync(join(SITES_DIR, w.slug, 'index.html'), 'utf8');
-  assert.match(html, /Solo &lt;Renamed&gt;/);
-  assert.match(html, /3 EUR/);
-  assert.match(html, /#112233/);
-  assert.ok(!html.includes('os-time'));
+  assert.match(html, /<title>Solo &lt;Renamed&gt;/);
+  assert.match(html, /"price":3/);
+  assert.match(html, /--accent:#112233/);
+  assert.match(html, /Mon 09:00 – 17:00/);
+  assert.ok(!html.includes('Sample menu'));
   assert.equal(listWebsites().find((x) => x.id === w.id).name, 'Solo <Renamed>');
-  assert.throws(() => editWebsite(w.id, { items: [] }), /at least one/);
+  assert.throws(() => editWebsite(w.id, { hours: { 1: { open: '9am', close: '5pm' } } }), /HH:MM/);
+  assert.throws(() => editWebsite(w.id, { name: '' }), /needs a name/);
 });
 
 test('a reply is in the mail list, the sheet and the brief; a yes gets every question', async (t) => {

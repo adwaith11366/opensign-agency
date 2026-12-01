@@ -11,7 +11,7 @@ import { ApprovalError, decide } from '../workflow/approvals.js';
 import { MailError, SENDABLE, mailStatus, collectReplies, recipientFor, refreshMailStatus, sendOutput } from '../workflow/mailbox.js';
 import { packageReport, startPackages } from '../workflow/packages.js';
 import { createProject, listProjects, logProject, projectDetail } from '../workflow/projects.js';
-import { WebsiteError, dropDemos, editWebsite, listWebsites, putOnline, takeOffline } from '../workflow/websites.js';
+import { WebsiteError, dropDemos, editWebsite, listWebsites, putOnline, rebuildWebsite, takeOffline } from '../workflow/websites.js';
 import { mailbook } from '../workflow/mailbook.js';
 import { MAIL_TAB, PROJECTS_TAB, SITES_TAB, syncTabs, tabsProblem } from '../ledger/tabs.js';
 import { LEDGER_TAB } from '../ledger/schema.js';
@@ -25,6 +25,8 @@ import { checkCredentials, clearCookie, issueCookie, loginAllowed, loginFailed, 
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
+import { GROUPS, GROUP_OF, addPhoto, addedPhotos, hideLibraryPhoto, libraryGroup, mediaFile, removePhoto } from '../photos/library.js';
+import { getDetails, saveDetails } from '../employees/sitebuild.js';
 
 const PUBLIC_DIR = resolve('public');
 export const LEAD_STATUSES = ['New', 'Preparing', 'Draft ready', 'Approved to send', 'Contacted', 'Replied', 'Interested', 'Follow up later', 'Not interested', 'No need found', 'Do not contact', 'Dismissed', 'Won'];
@@ -41,6 +43,7 @@ export function createApp() {
   // Only a tunnel on this PC may tell us the visitor's real address and protocol.
   // On Render there is exactly one proxy in front (TRUST_PROXY=1).
   app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 'loopback');
+  app.use('/api/photos', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '200kb' }));
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -77,6 +80,17 @@ export function createApp() {
   app.post('/api/logout', (req, res) => {
     clearCookie(res);
     res.json({ ok: true });
+  });
+
+  // The cinematic template's shared files (styles, animations, booking form, chatbot).
+  app.use('/tpl/cinematic', (req, res, next) => { res.setHeader('Access-Control-Allow-Origin', '*'); next(); }, express.static(resolve('templates/cinematic'), { maxAge: '1h', index: false, dotfiles: 'deny', extensions: false, setHeaders: (res, p) => { if (/\.(md|html)$/.test(p)) res.statusCode = 404; } }));
+  // Photos the Boss added: public, because demo sites show them.
+  app.get('/media/:id', (req, res) => {
+    const m = /^\d+$/.test(req.params.id) ? mediaFile(Number(req.params.id)) : null;
+    if (!m) return res.status(404).send('Not found');
+    if (m.url) return res.redirect(m.url);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.type(m.mime).send(Buffer.from(m.data, 'base64'));
   });
 
   // Client demo sites, the chat widget, and their public endpoints.
@@ -251,13 +265,47 @@ export function createApp() {
     res.json(d);
   }));
 
+  // Photos: the library per kind of business, and the ones the Boss added.
+  app.get('/api/photos', wrap((req, res) => {
+    const group = GROUPS.includes(req.query.group) ? req.query.group : null;
+    const leadId = Number(req.query.lead) || null;
+    res.json({
+      groups: GROUPS,
+      groupOf: GROUP_OF,
+      library: group ? libraryGroup(group) : null,
+      added: leadId ? addedPhotos({ leadId }) : group ? addedPhotos({ group }) : db.prepare("SELECT m.id, m.role, m.alt, m.source, m.licence, m.lead_id, m.group_key, m.url, m.created_at, l.name AS lead_name FROM media m LEFT JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'photo' ORDER BY m.id DESC LIMIT 300").all().map((r) => ({ ...r, src: r.url || `/media/${r.id}` })),
+    });
+  }));
+  app.post('/api/photos', wrap((req, res) => {
+    const b = req.body || {};
+    const leadId = Number(b.leadId) || null;
+    if (leadId && !getLead(leadId)) return res.status(400).json({ error: 'Unknown business' });
+    if (!leadId && !GROUPS.includes(b.group)) return res.status(400).json({ error: 'Choose a business or a kind of business' });
+    try { res.status(201).json({ id: addPhoto({ ...b, leadId, group: leadId ? null : b.group }) }); } catch (err) { res.status(400).json({ error: err.message }); }
+  }));
+  app.delete('/api/photos/:id', wrap((req, res) => res.json({ removed: removePhoto(Number(req.params.id)) })));
+  app.post('/api/photos/library/:id', wrap((req, res) => res.json({ changed: hideLibraryPhoto(String(req.params.id).replace(/[^0-9a-z-]/g, ''), Boolean(req.body?.hide)) })));
+
+  // What the Boss knows about a business, for the agents to use.
+  app.get('/api/leads/:id/details', wrap((req, res) => {
+    const l = getLead(Number(req.params.id));
+    if (!l) return res.status(404).json({ error: 'Not found' });
+    res.json({ lead: l, details: getDetails(l.id), photos: addedPhotos({ leadId: l.id }) });
+  }));
+  app.put('/api/leads/:id/details', wrap((req, res) => {
+    const l = getLead(Number(req.params.id));
+    if (!l) return res.status(404).json({ error: 'Not found' });
+    try { res.json(saveDetails(l.id, req.body || {})); } catch (err) { res.status(400).json({ error: err.message }); }
+  }));
+
   app.get('/api/websites', wrap((req, res) => res.json(listWebsites())));
   app.put('/api/websites/:id', wrap((req, res) => res.json(editWebsite(Number(req.params.id), req.body || {}))));
-  app.post('/api/websites/:id/:action', wrap((req, res) => {
+  app.post('/api/websites/:id/:action', wrap(async (req, res) => {
     const o = getOutput(Number(req.params.id));
     if (!o || o.kind !== 'site') return res.status(404).json({ error: 'Not found' });
     if (req.params.action === 'offline') return res.json({ changed: takeOffline(o.client_slug) });
     if (req.params.action === 'online') return res.json(putOnline(o.id));
+    if (req.params.action === 'rebuild') return res.json(await rebuildWebsite(o.id, req.body || {}));
     return res.status(404).json({ error: 'Not found' });
   }));
 
