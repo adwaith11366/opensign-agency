@@ -365,7 +365,7 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
         <p class="muted small">Use a business's own photos only with the owner's permission, or photos you are free to use. Say where each one comes from.</p>
         <div class="grid g2">
           <div><label for="ph-for">For</label><select id="ph-for" style="width:100%"><option value="">A kind of business…</option>${r.groups.map((g) => `<option value="g:${g}" ${g === group ? 'selected' : ''}>All ${esc((GROUP_NAMES[g] || g).toLowerCase())}</option>`).join('')}${leads.map((l) => `<option value="l:${l.id}" ${String(l.id) === leadId ? 'selected' : ''}>${esc(l.name)}${l.address ? ` (${esc(l.address)})` : ''}</option>`).join('')}</select></div>
-          <div><label for="ph-role">Use it as</label><select id="ph-role" style="width:100%"><option value="photo">A photo on the page</option><option value="hero">The opening shot</option></select></div>
+          <div><label for="ph-role">Use it as</label><select id="ph-role" style="width:100%"><option value="photo">A photo on the page</option><option value="hero">The opening shot</option><option value="video">The opening video (address of an .mp4 file)</option></select></div>
           <div><label for="ph-file">Image file</label><input type="file" id="ph-file" accept="image/*" multiple></div>
           <div><label for="ph-url">or an image address (https)</label><input type="text" id="ph-url" style="width:100%" placeholder="https://"></div>
           <div><label for="ph-source">Where it comes from</label><input type="text" id="ph-source" style="width:100%" placeholder="Sent by the owner, or the page address" required></div>
@@ -375,6 +375,9 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
         <button class="btn primary" type="submit" style="margin-top:12px">Add photo</button>
       </form>
       ${lead ? `<div class="notice">Showing photos of <b>${esc(lead.name)}</b>. <a href="#" id="ph-details">Business details</a></div>` : ''}
+      <h2 style="margin:6px 0 10px">Opening videos (${r.videos.length})</h2>
+      <p class="muted small" style="margin-top:-4px">Free Pexels clips. Each site gets one that suits it (for restaurants, by cuisine: pizza, burgers, sushi, kebab, pasta, steak). Hover to play.</p>
+      <div class="photo-grid">${r.videos.map((v) => `<figure><video src="${esc(v.src)}" poster="${esc(v.poster)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video><figcaption>${esc(v.subject)} · ${esc(v.by)} · ${v.seconds}s</figcaption><button class="btn small" data-hide="${esc(v.id)}">Don't use</button></figure>`).join('')}</div>
       ${r.library ? `<h2 style="margin:6px 0 10px">Opening-shot candidates (${r.library.heroes.length})</h2><div class="photo-grid">${r.library.heroes.map((p) => pic(p, `<button class="btn small" data-hide="${esc(p.id)}">Don't use</button>`)).join('')}</div>
         <h2 style="margin:16px 0 10px">Library photos (${r.library.photos.length})</h2><div class="photo-grid">${r.library.photos.map((p) => pic(p, `<button class="btn small" data-hide="${esc(p.id)}">Don't use</button>`)).join('')}</div>` : ''}
       <h2 style="margin:16px 0 10px">Added by you (${r.added.length})</h2>

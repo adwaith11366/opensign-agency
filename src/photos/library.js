@@ -7,6 +7,32 @@ import { db, nowIso } from '../db/index.js';
 import { rng } from '../employees/brand.js';
 
 const RAW = JSON.parse(readFileSync(new URL('./unsplash.json', import.meta.url), 'utf8'));
+// Opening videos: free Pexels clips, converted to short files that scrub with the scroll (templates/cinematic/video).
+export const VIDEOS = JSON.parse(readFileSync(new URL('./videos.json', import.meta.url), 'utf8')).map((v) => ({ ...v, src: `/tpl/cinematic/video/${v.file}.mp4`, poster: `/tpl/cinematic/video/${v.file}.jpg` }));
+
+// Which clips suit a business: by its kind, and for food places by the cuisine on its map listing.
+const CUISINE = [
+  [/pizza/, ['pizza']], [/italian/, ['pizza', 'pasta']], [/burger|american|hot_?dog|fries|chicken/, ['burger']],
+  [/sushi|japanese/, ['asian'], /sashimi/], [/ramen|noodle|vietnam|korean/, ['asian'], /ramen/], [/chinese|thai|wok|asian|indian|curry/, ['asian'], /wok/],
+  [/kebab|turkish|shawarma|doner|middle_eastern|lebanese|arab|greek|falafel/, ['kebab']],
+  [/steak|grill|barbecue|bbq|meat/, ['restaurant']], [/pasta/, ['pasta']], [/coffee/, ['coffee']],
+  [/cake|dessert|ice_?cream|pastry|crepe|pancake|waffle|donut/, ['dessert']],
+];
+const KIND = {
+  cafe: ['coffee'], bakery: ['bakery'], pastry: ['dessert'], restaurant: ['restaurant'], fast_food: ['burger', 'kebab', 'pizza'], bar: ['bar'], pub: ['bar'],
+  hairdresser: ['beauty'], beauty: ['beauty'], massage: ['beauty'], florist: ['florist'], fitness: ['fitness'], dentist: ['health'], optician: ['health'],
+  veterinary: ['pet'], pet: ['pet'], car_repair: ['repair'], bicycle: ['repair'], clothes: ['shop'], gift: ['shop'], shoes: ['shop'], jewelry: ['shop'],
+  furniture: ['shop'], tailor: ['shop'], guest_house: ['hotel'], tattoo: ['tattoo'],
+};
+// Within a group, the clip whose subject fits the kind best (a barber for a hairdresser, the spa for a massage place).
+const PREFER = { hairdresser: /haircut|barber/, beauty: /nail|haircut/, massage: /spa|massage/, dentist: /dental/, optician: /eyeglasses/, car_repair: /engine/, bicycle: /bicycle/, pub: /beer/, bar: /cocktail|wine/, veterinary: /cat|puppies/, pet: /cat|puppies/ };
+
+export function videoGroups({ category, cuisine = '' }) {
+  const c = String(cuisine || '').toLowerCase();
+  const hit = ['restaurant', 'fast_food', 'cafe', 'pastry'].includes(category) ? CUISINE.find(([re]) => re.test(c)) : null;
+  return hit?.[1] || KIND[category] || ['shop'];
+}
+const cuisinePrefer = (category, cuisine) => (['restaurant', 'fast_food'].includes(category) ? CUISINE.find(([re]) => re.test(String(cuisine || '').toLowerCase()))?.[2] : null);
 
 // Opening shots chosen by eye: index in the group's candidates, where the camera zooms (f) and where
 // the particles start (s), as fractions of the photo's width and height. shot2 = the second shot.
@@ -111,6 +137,28 @@ export function pickPhotos({ category, leadId, seed }) {
   };
 }
 
+/**
+ * The opening video for a site: the business's own (added by the Boss) first, then a library clip that suits it,
+ * least used first so neighbouring sites differ. Returns null when there is none.
+ */
+export function pickVideo({ category, cuisine, leadId, seed }) {
+  const own = leadId ? db.prepare("SELECT id, url, source, licence FROM media WHERE kind = 'photo' AND role = 'video' AND lead_id = ? ORDER BY id DESC LIMIT 1").get(leadId) : null;
+  if (own) return { src: own.url, poster: null, by: own.source, source: own.source, licence: own.licence, own: true };
+  const hidden = new Set(db.prepare("SELECT ref FROM media WHERE kind = 'hidden'").all().map((x) => x.ref));
+  const groups = videoGroups({ category, cuisine });
+  let list = VIDEOS.filter((v) => groups.includes(v.group) && !hidden.has(v.id));
+  const pref = cuisinePrefer(category, cuisine) || PREFER[category];
+  if (pref && list.some((v) => pref.test(v.subject))) list = list.filter((v) => pref.test(v.subject));
+  if (!list.length) return null;
+  const used = new Map();
+  for (const r of db.prepare("SELECT body FROM outputs WHERE kind = 'site' AND status != 'rejected' AND body LIKE '%/tpl/cinematic/video/%' ORDER BY id DESC LIMIT 200").all()) {
+    for (const m of r.body.matchAll(/\/tpl\/cinematic\/video\/([a-z]+-\d+)\.mp4/g)) used.set(m[1], (used.get(m[1]) || 0) + 1);
+  }
+  const r = rng(`${seed}:video`);
+  const v = list.map((x) => [x, r() + (used.get(x.file) || 0)]).sort((a, b) => a[1] - b[1])[0][0];
+  return { src: v.src, poster: v.poster, by: v.by, source: v.source, licence: v.licence, subject: v.subject, focus: v.focus || [0.5, 0.5] };
+}
+
 /** The Boss adds a photo: an uploaded image (data URL, already resized in the browser) or a web address. */
 export function addPhoto({ leadId = null, group = null, role = 'photo', dataUrl = null, url = null, alt = '', source = '', licence = '', focus = null }) {
   let mime = null;
@@ -121,9 +169,10 @@ export function addPhoto({ leadId = null, group = null, role = 'photo', dataUrl 
     if (m[2].length > 2_800_000) throw new Error('The image is too large (about 2 MB at most).');
     [, mime, data] = m;
   } else if (!/^https:\/\/\S+$/i.test(url || '')) throw new Error('Give an image file or an https web address.');
+  if (role === 'video' && (dataUrl || !/\.(mp4|webm)(\?|$)/i.test(url || ''))) throw new Error('A video must be a web address ending in .mp4 or .webm.');
   if (!String(source).trim()) throw new Error('Say where the photo comes from (for example: from the owner, or the web address of its page).');
   const res = db.prepare('INSERT INTO media(kind, role, lead_id, group_key, mime, data, url, alt, source, licence, focus, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run('photo', role === 'hero' ? 'hero' : 'photo', leadId, leadId ? null : group, mime, data, dataUrl ? null : url, String(alt).slice(0, 200), String(source).slice(0, 300), String(licence || 'permission from the owner').slice(0, 200), focus ? JSON.stringify(focus) : null, nowIso());
+    .run('photo', ['hero', 'video'].includes(role) ? role : 'photo', leadId, leadId ? null : group, mime, data, dataUrl ? null : url, String(alt).slice(0, 200), String(source).slice(0, 300), String(licence || 'permission from the owner').slice(0, 200), focus ? JSON.stringify(focus) : null, nowIso());
   return Number(res.lastInsertRowid);
 }
 

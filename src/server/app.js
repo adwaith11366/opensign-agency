@@ -25,7 +25,7 @@ import { checkCredentials, clearCookie, issueCookie, loginAllowed, loginFailed, 
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
-import { GROUPS, GROUP_OF, addPhoto, addedPhotos, hideLibraryPhoto, libraryGroup, mediaFile, removePhoto } from '../photos/library.js';
+import { GROUPS, GROUP_OF, VIDEOS, addPhoto, addedPhotos, hideLibraryPhoto, libraryGroup, mediaFile, removePhoto } from '../photos/library.js';
 import { getDetails, saveDetails } from '../employees/sitebuild.js';
 
 const PUBLIC_DIR = resolve('public');
@@ -273,6 +273,7 @@ export function createApp() {
       groups: GROUPS,
       groupOf: GROUP_OF,
       library: group ? libraryGroup(group) : null,
+      videos: VIDEOS.filter((v) => !group || v.group === group || (group === 'restaurant' && ['restaurant', 'pasta', 'pizza', 'burger', 'asian', 'kebab'].includes(v.group)) || (group === 'fastfood' && ['pizza', 'burger', 'kebab'].includes(v.group))),
       added: leadId ? addedPhotos({ leadId }) : group ? addedPhotos({ group }) : db.prepare("SELECT m.id, m.role, m.alt, m.source, m.licence, m.lead_id, m.group_key, m.url, m.created_at, l.name AS lead_name FROM media m LEFT JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'photo' ORDER BY m.id DESC LIMIT 300").all().map((r) => ({ ...r, src: r.url || `/media/${r.id}` })),
     });
   }));

@@ -125,10 +125,40 @@ function heroModule() {
   let smooth = 0;
   const scene = createPhotoScene();
 
+  // VIDEO OPENING: a short clip that plays forward and back with the scroll.
+  // Until it can be shown (or if it fails), the photo scene plays instead.
+  let video = null, videoOk = false;
+  if (FX.video && FX.video.src && !reduceMotion) {
+    video = document.createElement("video");
+    video.muted = true; video.playsInline = true; video.preload = "auto";
+    video.setAttribute("muted", ""); video.setAttribute("playsinline", "");
+    video.src = FX.video.src;
+    video.addEventListener("loadeddata", () => { videoOk = true; drawn = -1; });
+    video.addEventListener("error", () => { videoOk = false; video = null; });
+    // Some phones load a video only after it has played once.
+    video.play().then(() => video.pause()).catch(() => {});
+  }
+  function drawVideo(p, t) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw) return;
+    const want = Math.min(video.duration - 0.05, p * video.duration);
+    if (!video.seeking && Math.abs(video.currentTime - want) > 0.02) video.currentTime = want;
+    // A slow push-in on top of the clip's own movement, plus a little handheld drift.
+    const s = Math.max(w / vw, h / vh) * (1.04 + ease(p) * (FX.video.push ?? 0.12));
+    const f = FX.video.focus || [0.5, 0.5];
+    const iw = vw * s, ih = vh * s;
+    let x = w / 2 - f[0] * iw + (0.5 - f[0]) * iw * 0.0, y = h / 2 - f[1] * ih;
+    x = Math.min(0, Math.max(w - iw, x)); y = Math.min(0, Math.max(h - ih, y));
+    ctx.drawImage(video, x + Math.sin(t * 0.7) * 2, y + Math.cos(t * 0.53) * 1.5, iw, ih);
+    scene.finish(ctx, w, h, p);
+  }
+
   function loop(now) {
     if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize();
     smooth += (progress - smooth) * (reduceMotion ? 1 : 0.1);
-    if (frames.length) {
+    if (video && videoOk) {
+      drawVideo(smooth, (now || 0) / 1000);
+    } else if (frames.length) {
       if (Math.abs(smooth - drawn) > 0.0005) {
         ctx.clearRect(0, 0, w, h);
         drawFrame(smooth);
@@ -310,7 +340,11 @@ function createPhotoScene() {
       ctx.restore();
     }
 
-    // Film grain
+    finish(ctx, w, h, p);
+  }
+
+  // Film grain and the closing darkening, shared with the video opening.
+  function finish(ctx, w, h, p) {
     if (!grainPattern) grainPattern = ctx.createPattern(grain, "repeat");
     ctx.save();
     ctx.globalAlpha = 0.07;
@@ -325,7 +359,7 @@ function createPhotoScene() {
     ctx.fillRect(0, 0, w, h);
   }
 
-  return { draw };
+  return { draw, finish };
 }
 
 /* ==========================================================
