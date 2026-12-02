@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { arr, generateJson, obj, str } from '../ai/index.js';
 import { db, nowIso } from '../db/index.js';
 import { getLead, updateLead } from '../db/records.js';
-import { pickPhotos, pickVideo } from '../photos/library.js';
+import { matchDishPhotos, pickPhotos, pickVideo } from '../photos/library.js';
 import { makeBrand } from './brand.js';
 import { makeLayout, profileFor, renderCinematic, templateHours } from './cinematic.js';
 import { rng } from './brand.js';
@@ -81,15 +81,24 @@ function recentLines() {
   return [...new Set(out.filter(Boolean))].slice(0, 30);
 }
 
+// The free model now and then stops half-way or returns broken JSON: one more try fixes nearly all of those.
 async function writeCopy(lead, ctx) {
+  try { return await writeCopyOnce(lead, ctx); } catch (e) {
+    if (!/incomplete|json_validate|max completion|truncated|Failed to generate|does not match|ran out of room/i.test(e.message)) throw e;
+    // A long menu on its own website is the usual reason it runs out of room: the second try copies less of it.
+    return writeCopyOnce(lead, { ...ctx, shortMenu: true });
+  }
+}
+
+async function writeCopyOnce(lead, ctx) {
   const prof = profileFor(lead.category);
   const avoid = recentLines();
   const kind = String(lead.category || 'business').replace(/_/g, ' ');
   const out = await withoutKit(() => generateJson({
     system: `You are Arturs, senior web writer at OpenSign AI, writing the words of a cinematic website for a real local business.
 Rules: use only the facts given. Never invent history, founding years, owners, staff, awards, reviews, numbers, prices, ingredients, origins or claims ("best", "famous", "since 2010"). Where a fact is unknown, write something true of any good ${kind} (what a visit is like, what people come for) without pretending to know specifics. Specific beats vague, but never at the cost of truth.
-Give this business its own voice: base the lines on its name, street, kind and services, not on stock phrases like "a place to pause", "every cup tells a story" or "our signature offerings". Keep the hero title to 2-4 words. Marquee lines are 1-3 words each. Process = four steps of a visit or of how the work is done, true for any ${kind}. Signatures = four typical things a ${kind} offers, as neutral examples. No square brackets, no placeholders, no emoji, no travel-guide words (nestled, hidden gem, vibrant, cozy haven). Language of every text: ${outreachLanguage()}.`,
-    prompt: `Business: ${lead.name}\nKind: ${kind}\nAddress: ${lead.address || 'Riga'}\nFrom its public map listing: ${JSON.stringify(ctx.tags)}\n${ctx.details.story.length ? `Verified facts from the owner or its pages: ${ctx.details.story.map((s) => s.fact).join(' | ')}\n` : ''}${ctx.own ? `Text of its own public website (${ctx.own.url}); facts written there are true, use them:\n"""${ctx.own.text.slice(0, 4000)}"""\n` : ''}${ctx.details.notes ? `Boss's notes: ${ctx.details.notes}\n` : ''}${ctx.extra ? `Requirements from the client: ${ctx.extra}\n` : ''}${ctx.previous ? `Current wording (change only what is asked):\n${JSON.stringify(ctx.previous)}\nWhat to change: ${ctx.change}\n` : ''}${avoid.length ? `Lines other sites already use (do not reuse them or close variants): ${avoid.join(' | ')}\n` : ''}${ctx.details.menu.length ? 'The real menu is given separately; do not write a sample menu (return an empty list).' : `Write a short sample ${prof.labels.menu} of 2-3 categories with 3-5 typical items each, without prices.`}${ctx.own && !ctx.details.menu.length ? `\nIn ownMenu, copy the dishes or services and prices exactly as written on its own website (empty list if the page has none).` : '\nReturn ownMenu as an empty list.'}`,
+Give this business its own voice: base the lines on its name, street, kind and services, not on stock phrases like "a place to pause", "every cup tells a story" or "our signature offerings". Keep the hero title to 2-4 words. Marquee lines are 1-3 words each. Process = four steps of a visit or of how the work is done, true for any ${kind}. Signatures = four specific dishes, drinks or services, each named plainly ("Margherita pizza", "Beef pho", "Cinnamon bun", "Balayage colour"; never "Seasonal specials", "Mains" or "Friendly service"): from its own website or the cuisine on its listing when given, otherwise typical of a ${kind}. Each photo on the page is chosen by the dish named, so name a real dish. No square brackets, no placeholders, no emoji, no travel-guide words (nestled, hidden gem, vibrant, cozy haven). Language of every text: ${outreachLanguage()}.`,
+    prompt: `Business: ${lead.name}\nKind: ${kind}\nAddress: ${lead.address || 'Riga'}\nFrom its public map listing: ${JSON.stringify(ctx.tags)}\n${ctx.details.story.length ? `Verified facts from the owner or its pages: ${ctx.details.story.map((s) => s.fact).join(' | ')}\n` : ''}${ctx.own ? `Text of its own public website (${ctx.own.url}); facts written there are true, use them:\n"""${ctx.own.text.slice(0, 4000)}"""\n` : ''}${ctx.details.notes ? `Boss's notes: ${ctx.details.notes}\n` : ''}${ctx.extra ? `Requirements from the client: ${ctx.extra}\n` : ''}${ctx.previous ? `Current wording (change only what is asked):\n${JSON.stringify(ctx.previous)}\nWhat to change: ${ctx.change}\n` : ''}${avoid.length ? `Lines other sites already use (do not reuse them or close variants): ${avoid.join(' | ')}\n` : ''}${ctx.details.menu.length ? 'The real menu is given separately; do not write a sample menu (return an empty list).' : `Write a short sample ${prof.labels.menu} of 2-3 categories with 3-5 typical items each, without prices.`}${ctx.own && !ctx.details.menu.length ? `\nIn ownMenu, copy the dishes or services and prices exactly as written on its own website, at most ${ctx.shortMenu ? 12 : 30} items in all with descriptions of at most 8 words (empty list if the page has none).` : '\nReturn ownMenu as an empty list.'}`,
     schema: obj({
       eyebrow: str('Short line above the title, e.g. the kind of place and the street'),
       heroTitle: str(), heroSub: str('One line'), heroLate: str('Closing line of the opening scene'), heroButton: str('2-4 words'),
@@ -123,7 +132,7 @@ export async function buildCinematicSite(lead, opts = {}) {
   const prev = opts.previous || null;
   const seed = opts.newLook || opts.newPhotos ? `${lead.id}:${Date.now()}` : lead.id;
   const brand = prev && !opts.newLook ? prev.brand : opts.newLook ? makeBrand({ category: lead.category, seed, avoid: [prev?.brand?.look].filter(Boolean) }) : brandFor(lead);
-  const pics = prev?.photos && !opts.newPhotos ? { photos: prev.photos, credits: prev.credits, sources: prev.sources } : pickPhotos({ category: lead.category, leadId: lead.id, seed });
+  const pics = prev?.photos && !opts.newPhotos ? { photos: prev.photos, credits: prev.credits, sources: prev.sources } : pickPhotos({ category: lead.category, leadId: lead.id, seed, cuisine: tags.cuisine, name: lead.name, beauty: tags.beauty });
   // The opening video: kept on a rebuild unless new photos are asked for.
   const video = prev && !opts.newPhotos && prev.video !== undefined ? prev.video : pickVideo({ category: lead.category, cuisine: tags.cuisine, leadId: lead.id, seed });
   const copy = prev?.copy && !opts.change && !opts.extra && !opts.rewrite ? prev.copy : await writeCopy(lead, { tags: { ...usefulTags(tags), ...(tags.description ? { description: tags.description } : {}) }, own, details, extra: opts.extra, previous: prev?.copy, change: opts.change });
@@ -132,6 +141,9 @@ export async function buildCinematicSite(lead, opts = {}) {
   const ownMenu = (copy.ownMenu || []).filter((c) => c.items?.length).map((c) => ({ category: c.category, items: c.items.slice(0, 30).map((i) => ({ name: i.name, desc: i.desc || '', price: /\d/.test(i.price || '') ? Number(String(i.price).replace(',', '.').replace(/[^\d.]/g, '')) || null : null, tags: [] })) }));
   const menu = details.menu.length ? details.menu : ownMenu.length ? ownMenu : (copy.sampleMenu || prev?.menu || []).slice(0, 4).map((c) => ({ category: c.category, items: c.items.slice(0, 6).map((i) => ({ name: i.name, desc: i.desc, price: null, tags: i.tags || [] })) }));
   const priceOf = (name) => details.menu.flatMap((c) => c.items).find((i) => i.name.toLowerCase() === String(name).toLowerCase())?.price;
+  // Each signature panel and menu item shows its own dish (pasta shows pasta, not coffee).
+  const signatures = copy.signatures.map((s) => ({ ...s, price: priceOf(s.title) != null ? `€${priceOf(s.title)}` : '' }));
+  const dish = matchDishPhotos({ photos: pics.photos, signatures, menu, seed, category: lead.category, cuisine: tags.cuisine, name: lead.name, beauty: tags.beauty });
   const slug = opts.slug || prev?.slug;
   const spec = {
     template: 'cinematic',
@@ -146,17 +158,17 @@ export async function buildCinematicSite(lead, opts = {}) {
     },
     profile: details.takesBookings === null ? {} : { takesBookings: details.takesBookings },
     brand,
-    copy: { ...copy, signatures: copy.signatures.map((s) => ({ ...s, price: priceOf(s.title) != null ? `€${priceOf(s.title)}` : '' })) },
-    menu,
+    copy: { ...copy, signatures },
+    menu: dish.menu,
     menuSample: !details.menu.length && !ownMenu.length,
     ownSite: own,
     layout: prev?.layout && !opts.newLook ? prev.layout : makeLayout(rng(`${seed}:layout`)),
     reviews: details.reviews,
     facts: { ...chatFacts(tags, details), ...(prev?.facts || {}) },
-    photos: video?.poster ? { ...pics.photos, hero: { ...pics.photos.hero, shot1: { src: video.poster, focus: video.focus || [0.5, 0.5], steam: [0.5, 0.45] } } } : pics.photos,
+    photos: video?.poster ? { ...dish.photos, hero: { ...dish.photos.hero, shot1: { src: video.poster, focus: video.focus || [0.5, 0.5], steam: [0.5, 0.45] } } } : dish.photos,
     video,
-    credits: pics.credits,
-    sources: [...(own ? [{ fact: 'wording, dishes and prices', source: own.url }] : []), ...(pics.sources || []), ...(video ? [{ src: video.src, by: video.by, source: video.source, licence: video.licence }] : []), ...(details.story || []).map((s) => ({ fact: s.fact, source: s.source })), { fact: 'name, address, phone, hours, services', source: `OpenStreetMap ${lead.source_ref || ''}, read ${nowIso().slice(0, 10)}` }],
+    credits: [...new Map([...(pics.credits || []), ...dish.credits].map((c) => [c.by, c])).values()],
+    sources: [...(own ? [{ fact: 'wording, dishes and prices', source: own.url }] : []), ...(pics.sources || []), ...dish.sources.filter((d) => !(pics.sources || []).some((x) => x.src === d.src)), ...(video ? [{ src: video.src, by: video.by, source: video.source, licence: video.licence }] : []), ...(details.story || []).map((s) => ({ fact: s.fact, source: s.source })), { fact: 'name, address, phone, hours, services', source: `OpenStreetMap ${lead.source_ref || ''}, read ${nowIso().slice(0, 10)}` }],
     labels: prof.labels,
     builtAt: nowIso(),
   };

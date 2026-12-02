@@ -216,9 +216,9 @@ export async function buildWorkspace(task) {
     spec.ordering = Boolean(w.deliverables.ordering);
     spec.workspace = id;
     spec.credits = own.length ? [...(spec.credits || [])] : spec.credits;
-    // Menu photos: a dish photo the Boss added under the dish's name.
+    // Menu photos: a dish photo the Boss added under the dish's name, else a library photo of that dish.
     const menuPhotos = w.materials.filter((m) => m.role === 'menu');
-    spec.menu = spec.menu.map((c) => ({ ...c, items: c.items.map((it) => ({ ...it, photo: menuPhotos.find((m) => near(m.alt, it.name))?.src || null })) }));
+    spec.menu = spec.menu.map((c) => ({ ...c, items: c.items.map((it) => ({ ...it, photo: menuPhotos.find((m) => near(m.alt, it.name))?.src || (String(it.photo || '').startsWith('/media/') ? null : it.photo) || null })) }));
 
     const dir = join(SITES_DIR, slug);
     const tag = task.task_id.toLowerCase();

@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { db, nowIso } from '../db/index.js';
 import { rng } from '../employees/brand.js';
+import { businessSubjects, dishSubject, subjectPicker } from './dishes.js';
 
 const RAW = JSON.parse(readFileSync(new URL('./unsplash.json', import.meta.url), 'utf8'));
 // Opening videos: free Pexels clips, converted to short files that scrub with the scroll (templates/cinematic/video).
@@ -97,7 +98,7 @@ const usage = () => {
  * One full set of photos for a site: hero shots, story, 4 process cards, 4 signature panels, reservation,
  * 6 social tiles, visit background, 8 trail images. Least-used library photos first, so sites differ.
  */
-export function pickPhotos({ category, leadId, seed }) {
+export function pickPhotos({ category, leadId, seed, cuisine = '', name = '', beauty = '' }) {
   const group = GROUP_OF[category] || 'shop';
   const r = rng(`${seed}:photos`);
   const used = usage();
@@ -107,7 +108,16 @@ export function pickPhotos({ category, leadId, seed }) {
   const groupAdded = addedPhotos({ group });
   const lib = shuffle(RAW[group].p.map(entry).filter((p) => !hidden.has(p.id)));
   const heroCands = RAW[group].h.map(entry);
-  const pool = [...own, ...groupAdded, ...lib];
+  // Photos of what this place sells (pizza for a pizzeria, haircuts for a hair salon), with some of the kind's library between them.
+  const subjects = businessSubjects({ category, cuisine, name, beauty });
+  const pick = subjectPicker(subjects, rng(`${seed}:subjects`));
+  const mixed = [];
+  for (let i = 0, j = 0; i < 40; i++) {
+    const p = subjects.length && i % 4 !== 3 ? pick.any() : null;
+    if (p) mixed.push(p);
+    else if (lib[j]) mixed.push(lib[j++]);
+  }
+  const pool = [...own, ...groupAdded, ...mixed];
   let k = 0;
   const next = () => pool[k++ % pool.length];
 
@@ -179,3 +189,31 @@ export function addPhoto({ leadId = null, group = null, role = 'photo', dataUrl 
 export const removePhoto = (id) => db.prepare("DELETE FROM media WHERE id = ? AND kind = 'photo'").run(id).changes;
 export const hideLibraryPhoto = (id, hide = true) => (hide ? db.prepare("INSERT INTO media(kind, ref, created_at) VALUES('hidden', ?, ?)").run(id, nowIso()) : db.prepare("DELETE FROM media WHERE kind = 'hidden' AND ref = ?").run(id)).changes;
 export const mediaFile = (id) => db.prepare("SELECT mime, data, url FROM media WHERE id = ? AND kind = 'photo'").get(id) ?? null;
+
+/**
+ * Puts a photo of the right dish or service on each signature panel and menu item ("Margherita" gets pizza,
+ * "Gel manicure" gets nails). Photos the Boss or the client added (/media/) stay. Returns the new photos and menu,
+ * plus the credits and sources of the photos it added.
+ */
+export function matchDishPhotos({ photos, signatures = [], menu = [], seed, category, cuisine = '', name = '', beauty = '' }) {
+  const own = (src) => String(src || '').startsWith('/media/');
+  const inUse = new Set([photos.story, ...(photos.process || []), photos.reserve, photos.visit, ...(photos.social || [])].map((s) => String(s || '').match(/photo-([0-9a-z-]+)/)?.[1]).filter(Boolean));
+  const pick = subjectPicker(businessSubjects({ category, cuisine, name, beauty }), rng(`${seed}:dishes`), inUse);
+  const added = [];
+  const take = (text) => { const s = dishSubject(text); const p = s ? pick.take(s) : null; if (p) added.push(p); return p; };
+  const sig = (photos.signatures || []).map((src, i) => {
+    if (own(src) || !signatures[i]) return src;
+    // The dish named in the title first (then its description), else another photo of what the place sells.
+    let p = take(signatures[i].title) || take(signatures[i].text);
+    if (!p) { p = pick.any(); if (p) added.push(p); }
+    return p?.src || src;
+  });
+  const outMenu = menu.map((c) => ({ ...c, items: (c.items || []).map((it) => (it.photo ? it : { ...it, photo: take(`${it.name} ${it.desc || ''} ${c.category || ''}`)?.src || null })) }));
+  const uniq = [...new Map(added.map((p) => [p.id, p])).values()];
+  return {
+    photos: { ...photos, signatures: sig },
+    menu: outMenu,
+    credits: uniq.filter((p) => p.by).map((p) => ({ by: p.by, source: p.source })),
+    sources: uniq.map((p) => ({ src: p.src, by: p.by || null, source: p.source, licence: p.licence })),
+  };
+}
