@@ -104,7 +104,15 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 }
 @keyframes hint { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
 .hero__progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--line); }
-.hero__progress span { display: block; height: 100%; width: 0; background: var(--accent); }
+.hero__progress span { display: block; height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; will-change: transform; }
+/* The opening clip: a real video element, scaled on the graphics card. */
+.hero__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .7s ease; filter: var(--grade, none); will-change: transform; backface-visibility: hidden; }
+.hero.has-video .hero__video { opacity: 1; }
+.hero__grain, .hero__dim { position: absolute; pointer-events: none; }
+.hero__grain { inset: -110px; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); animation: grain 1s steps(6) infinite; will-change: transform; }
+.hero__dim { inset: 0; background: rgb(8, 5, 3); opacity: 0; }
+@keyframes grain { 0% { transform: translate3d(0, 0, 0); } 20% { transform: translate3d(-60px, 40px, 0); } 40% { transform: translate3d(50px, -70px, 0); } 60% { transform: translate3d(-90px, -20px, 0); } 80% { transform: translate3d(70px, 80px, 0); } 100% { transform: translate3d(0, 0, 0); } }
+@media (prefers-reduced-motion: reduce) { .hero__grain { animation: none; } }
 
 /* ==========================================================
    MODULE: Glitch text — add class="glitch" data-text="same text"
@@ -354,6 +362,10 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 /* Over the opening video or photo, text is always light, whatever the page colours are. */
 .hero__content, .hero__late, .hero .display, .scroll-hint { color: #f7f2ea; }
 .hero__sub { color: rgba(247, 242, 234, 0.9); }
+/* The same over the dish and step photos (they have a dark fade at the bottom), also on light pages. */
+.accordion .accordion__body, .process .process__text { color: #f7f2ea; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35); }
+.accordion .accordion__body p, .process .process__text p { color: rgba(247, 242, 234, 0.86); }
+.accordion .accordion__num, .accordion .accordion__price, .process .process__text span { color: color-mix(in srgb, var(--accent) 45%, #fff); }
 .nav:not(.is-scrolled), .nav:not(.is-scrolled) a:not(.btn) { color: #f7f2ea; }
 .nav:not(.is-scrolled) .nav__links a { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45); }
 /* Sections a client asked for. */

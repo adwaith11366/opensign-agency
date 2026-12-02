@@ -139,7 +139,10 @@ export function renderCinematic(spec) {
   if (spec.ordering) nav.push(['order', 'Order']);
   nav.push(['visit', 'Visit']);
 
-  const photo = (src, alt, w = 1400) => (url(src) ? `<img src="${esc(img(src, w))}" alt="${esc(alt || '')}" loading="lazy">` : '');
+  // Library photos come in three sizes, so phones load small ones and large or sharp screens get crisp ones.
+  const photo = (src, alt, w = 1400) => (!url(src) ? '' : src.startsWith('https://images.unsplash.com/')
+    ? `<img src="${esc(img(src, w))}" srcset="${[700, 1200, 1800, 2600].map((x) => `${esc(img(src, x))} ${x}w`).join(', ')}" sizes="(max-width: 800px) 100vw, ${Math.round(w / 24)}vw" alt="${esc(alt || '')}" loading="lazy" decoding="async">`
+    : `<img src="${esc(img(src, w))}" alt="${esc(alt || '')}" loading="lazy" decoding="async">`);
   const credits = [...new Set((spec.credits || []).map((x) => x.by).filter(Boolean))];
   const drawing = DRAWINGS[DRAWING_OF[b.category] || 'spark'];
 
@@ -179,7 +182,7 @@ export function renderCinematic(spec) {
       <h2 class="display reveal-words">${esc(c.signaturesHead)}</h2>
     </div>
     <div class="accordion">
-      ${c.signatures.slice(0, 4).map((s, i) => `<article class="accordion__panel${i ? '' : ' is-active'}" style="--hue: ${[28, 12, 40, 350][i]}; --img: url('${esc(img(p.signatures[i], 1400))}')"><div class="accordion__body"><span class="accordion__num">0${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>${s.price ? `<span class="accordion__price">${esc(s.price)}</span>` : ''}</div></article>`).join('\n      ')}
+      ${c.signatures.slice(0, 4).map((s, i) => `<article class="accordion__panel${i ? '' : ' is-active'}" style="--hue: ${[28, 12, 40, 350][i]}; --img: url('${esc(img(p.signatures[i], 2000))}')"><div class="accordion__body"><span class="accordion__num">0${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>${s.price ? `<span class="accordion__price">${esc(s.price)}</span>` : ''}</div></article>`).join('\n      ')}
     </div>
   </section>`,
     menu: `<section class="fullmenu section" id="menu">

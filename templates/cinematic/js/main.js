@@ -103,78 +103,104 @@ function heroModule() {
     ctx.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
   }
 
+  // Scrolling only reads where the hero is; everything is drawn in one frame callback.
+  let visible = true;
   function update() {
     const rect = section.getBoundingClientRect();
     const total = section.offsetHeight - window.innerHeight;
     progress = clamp(-rect.top / total);
-
-    bar.style.width = (progress * 100).toFixed(2) + "%";
-
-    // Text choreography
+    visible = rect.bottom > 0;
+    kick();
+  }
+  let lastText = -1;
+  function drawText() {
+    if (Math.abs(progress - lastText) < 0.0005) return;
+    lastText = progress;
+    bar.style.transform = `scaleX(${progress.toFixed(4)})`;
     const out = range(progress, 0.02, 0.25);
     content.style.opacity = 1 - out;
-    content.style.transform = `translateY(${-out * 80}px) scale(${1 - out * 0.08})`;
+    content.style.transform = `translate3d(0,${(-out * 80).toFixed(1)}px,0) scale(${1 - out * 0.08})`;
     hint.style.opacity = 1 - range(progress, 0, 0.05);
     const lateIn = ease(range(progress, 0.72, 0.9));
     late.style.opacity = lateIn;
-    late.style.transform = `translateY(${(1 - lateIn) * 50}px)`;
+    late.style.transform = `translate3d(0,${((1 - lateIn) * 50).toFixed(1)}px,0)`;
     late.classList.toggle("is-on", lateIn > 0.5);
+    if (dim) dim.style.opacity = (0.45 * range(progress, 0.7, 0.92)).toFixed(3);
   }
 
   // The camera follows a smoothed copy of the scroll value, so it glides instead of jumping
   let smooth = 0;
   const scene = createPhotoScene();
 
-  // VIDEO OPENING: a short clip that plays forward and back with the scroll.
+  // VIDEO OPENING: a short clip that plays forward and back with the scroll. It is shown as a real
+  // video element (sharp at any screen size, scaled by the graphics card), not painted onto the canvas.
   // Until it can be shown (or if it fails), the photo scene plays instead.
-  let video = null, videoOk = false;
+  let video = null, videoOk = false, dim = null;
   if (FX.video && FX.video.src && !reduceMotion) {
     video = document.createElement("video");
+    video.className = "hero__video";
     video.muted = true; video.playsInline = true; video.preload = "auto";
-    video.setAttribute("muted", ""); video.setAttribute("playsinline", "");
-    fetch(FX.video.src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { video.src = URL.createObjectURL(b); }).catch(() => { video = null; });
-    video.addEventListener("loadeddata", () => { videoOk = true; drawn = -1; });
-    video.addEventListener("error", () => { videoOk = false; video = null; });
-    // Some phones load a video only after it has played once.
-    video.addEventListener("loadeddata", () => video.play().then(() => video.pause()).catch(() => {}), { once: true });
-  }
-  function drawVideo(p, t) {
-    const vw = video.videoWidth, vh = video.videoHeight;
-    if (!vw) return;
-    const want = Math.min(video.duration - 0.05, p * video.duration);
-    if (!video.seeking && Math.abs(video.currentTime - want) > 1 / 30) video.currentTime = want;
-    // A slow push-in on top of the clip's own movement, plus a little handheld drift.
-    const s = Math.max(w / vw, h / vh) * (1.04 + ease(p) * (FX.video.push ?? 0.12));
+    video.setAttribute("muted", ""); video.setAttribute("playsinline", ""); video.setAttribute("aria-hidden", "true");
     const f = FX.video.focus || [0.5, 0.5];
-    const iw = vw * s, ih = vh * s;
-    let x = w / 2 - f[0] * iw + (0.5 - f[0]) * iw * 0.0, y = h / 2 - f[1] * ih;
-    x = Math.min(0, Math.max(w - iw, x)); y = Math.min(0, Math.max(h - ih, y));
-    if (FX.grade) ctx.filter = FX.grade;
-    ctx.drawImage(video, x + Math.sin(t * 0.7) * 2, y + Math.cos(t * 0.53) * 1.5, iw, ih);
-    ctx.filter = "none";
-    scene.finish(ctx, w, h, p);
+    video.style.objectPosition = `${f[0] * 100}% ${f[1] * 100}%`;
+    video.style.transformOrigin = `${f[0] * 100}% ${f[1] * 100}%`;
+    canvas.after(video);
+    const grain = document.createElement("div");
+    grain.className = "hero__grain";
+    dim = document.createElement("div");
+    dim.className = "hero__dim";
+    video.after(grain, dim);
+    // The whole clip is fetched first, so scrubbing never waits for the network.
+    fetch(FX.video.src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { video.src = URL.createObjectURL(b); }).catch(() => { video.remove(); video = null; });
+    video.addEventListener("loadeddata", () => {
+      videoOk = true;
+      // Some phones show a video only after it has played once.
+      video.play().then(() => video.pause()).catch(() => {});
+      section.classList.add("has-video");
+      kick();
+    }, { once: true });
+    video.addEventListener("error", () => { videoOk = false; section.classList.remove("has-video"); });
+  }
+  let lastSeek = -1;
+  function showVideo(p) {
+    if (!video.duration) return;
+    const want = Math.min(video.duration - 0.05, p * video.duration);
+    if (!video.seeking && Math.abs(want - lastSeek) > 1 / 48) { video.currentTime = want; lastSeek = want; }
+    // A slow push-in on top of the clip's own movement.
+    video.style.transform = `scale(${(1.02 + ease(p) * (FX.video.push ?? 0.12)).toFixed(4)})`;
   }
 
+  // Runs only while something moves: the scroll is being caught up, or the photo scene is on screen.
+  let running = false;
+  function kick() { if (!running) { running = true; requestAnimationFrame(loop); } }
   function loop(now) {
-    if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize();
-    smooth += (progress - smooth) * (reduceMotion ? 1 : 0.1);
+    running = false;
+    drawText();
+    smooth += (progress - smooth) * (reduceMotion ? 1 : 0.16);
+    if (Math.abs(progress - smooth) < 0.0004) smooth = progress;
     if (video && videoOk) {
-      drawVideo(smooth, (now || 0) / 1000);
-    } else if (frames.length) {
+      showVideo(smooth);
+      if (smooth !== progress || video.seeking) kick();
+      return;
+    }
+    if (!visible) return;
+    if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize();
+    if (frames.length) {
       if (Math.abs(smooth - drawn) > 0.0005) {
         ctx.clearRect(0, 0, w, h);
         drawFrame(smooth);
         drawn = smooth;
       }
+      if (smooth !== progress) kick();
     } else {
       scene.draw(ctx, w, h, smooth, (now || 0) / 1000);
+      kick();
     }
-    requestAnimationFrame(loop);
   }
 
-  window.addEventListener("resize", resize);
+  window.addEventListener("resize", () => { resize(); update(); });
   window.addEventListener("scroll", update, { passive: true });
-  resize(); update(); requestAnimationFrame(loop);
+  resize(); update();
 }
 
 /* ----------------------------------------------------------
@@ -380,18 +406,23 @@ function navModule() {
 function marqueeModule() {
   const tracks = [...document.querySelectorAll("[data-marquee]")];
   const SPEED = 0.35;
-  function update() {
-    tracks.forEach((t) => {
-      const dir = Number(t.dataset.marquee);
-      const half = t.children[t.children.length / 2].offsetLeft; // content is duplicated
+  // Widths are measured once (content is duplicated, so half is where it repeats); scrolling only moves them.
+  let halves = [], queued = false;
+  const measure = () => { halves = tracks.map((t) => t.children[t.children.length / 2]?.offsetLeft || 1); };
+  function draw() {
+    queued = false;
+    tracks.forEach((t, i) => {
+      const dir = Number(t.dataset.marquee), half = halves[i];
       const shift = (window.scrollY * SPEED) % half;
       const x = dir > 0 ? -shift : -half + shift;
-      t.style.transform = `translate3d(${x}px,0,0)`;
+      t.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
     });
   }
+  const update = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
   window.addEventListener("scroll", update, { passive: true });
-  window.addEventListener("resize", update);
-  update();
+  window.addEventListener("resize", () => { measure(); update(); });
+  window.addEventListener("load", () => { measure(); update(); });
+  measure(); draw();
 }
 
 /* ==========================================================
@@ -445,10 +476,15 @@ function svgDrawModule() {
       s.style.strokeDashoffset = len;
       s.dataset.len = len;
     });
-    function update() {
+    let queued = false, last = -1;
+    const update = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+    function draw() {
+      queued = false;
       const r = svg.getBoundingClientRect();
       const vh = window.innerHeight;
       const p = reduceMotion ? 1 : clamp((vh - r.top) / (vh * 0.55 + r.height * 0.5));
+      if (Math.abs(p - last) < 0.002) return; // nothing to redraw (off screen, or already drawn)
+      last = p;
       shapes.forEach((s, i) => {
         // stagger: each shape draws in its own slice of the progress
         const local = clamp((p - i * 0.04) / (1 - shapes.length * 0.04 + 0.04));
@@ -456,7 +492,7 @@ function svgDrawModule() {
       });
     }
     window.addEventListener("scroll", update, { passive: true });
-    update();
+    draw();
   });
 }
 
@@ -563,17 +599,22 @@ function parallaxModule() {
   }), { threshold: 0.2 });
   document.querySelectorAll(".photo-reveal").forEach((el) => io.observe(el.parentElement));
   if (reduceMotion) return;
-  function update() {
+  // All positions are read first, then all written, once per frame (mixing them forces extra layouts).
+  let queued = false;
+  function draw() {
+    queued = false;
     const vh = window.innerHeight;
-    items.forEach((el) => {
-      const r = el.getBoundingClientRect();
+    const rects = items.map((el) => el.getBoundingClientRect());
+    items.forEach((el, i) => {
+      const r = rects[i];
       if (r.bottom < -200 || r.top > vh + 200) return;
       const offset = (r.top + r.height / 2 - vh / 2) * -Number(el.dataset.parallax);
       el.style.setProperty("--py", offset.toFixed(1) + "px");
     });
   }
+  const update = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
   window.addEventListener("scroll", update, { passive: true });
-  update();
+  draw();
 }
 
 /* ==========================================================
@@ -703,38 +744,15 @@ function loaderModule() {
    still work. Elements with data-native-scroll scroll normally.
    ========================================================== */
 function smoothScrollModule() {
-  if (reduceMotion || matchMedia("(pointer: coarse)").matches) return;
-  let target = window.scrollY, current = window.scrollY, running = false;
-  const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight;
-
-  window.addEventListener("wheel", (e) => {
-    if (e.ctrlKey || e.defaultPrevented) return;
-    if (e.target.closest && e.target.closest("[data-native-scroll], textarea, select")) return;
-    if (e.deltaMode === 0 && Math.abs(e.deltaY) < 50) return;
-    e.preventDefault();
-    if (!running) target = current = window.scrollY;
-    const delta = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
-    target = clamp(target + delta, 0, maxScroll());
-    if (!running) { running = true; requestAnimationFrame(step); }
-  }, { passive: false });
-
-  function step() {
-    current += (target - current) * 0.09;
-    if (Math.abs(target - current) < 0.5) { current = target; running = false; }
-    window.scrollTo(0, current);
-    if (running) requestAnimationFrame(step);
-  }
-
-  // Anchor links: glide to the section
+  // The wheel is left to the browser: its own scrolling runs off the main thread and never stutters.
+  // (Easing the wheel in script fought the CSS smooth scrolling and felt stuck.) Anchor links glide.
   document.addEventListener("click", (e) => {
     const a = e.target.closest('a[href^="#"]');
     if (!a || a.getAttribute("href").length < 2) return;
     const el = document.querySelector(a.getAttribute("href"));
     if (!el) return;
     e.preventDefault();
-    target = clamp(el.getBoundingClientRect().top + window.scrollY - 70, 0, maxScroll());
-    current = window.scrollY;
-    if (!running) { running = true; requestAnimationFrame(step); }
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 70), behavior: reduceMotion ? "auto" : "smooth" });
   });
 }
 
@@ -752,7 +770,8 @@ function cursorModule() {
   let x = -100, y = -100, rx = -100, ry = -100;
   document.body.classList.add("has-cursor");
 
-  window.addEventListener("pointermove", (e) => { x = e.clientX; y = e.clientY; c.classList.add("is-visible"); });
+  let running = false;
+  window.addEventListener("pointermove", (e) => { x = e.clientX; y = e.clientY; c.classList.add("is-visible"); if (!running) { running = true; requestAnimationFrame(loop); } });
   document.addEventListener("pointerleave", () => c.classList.remove("is-visible"));
   window.addEventListener("pointerdown", () => c.classList.add("is-down"));
   window.addEventListener("pointerup", () => c.classList.remove("is-down"));
@@ -766,13 +785,14 @@ function cursorModule() {
     c.classList.toggle("is-text", !!e.target.closest("input, textarea"));
   });
 
-  (function loop() {
-    rx += (x - rx) * 0.16;
-    ry += (y - ry) * 0.16;
-    dot.style.transform = `translate(${x}px, ${y}px)`;
-    ring.style.transform = `translate(${rx}px, ${ry}px)`;
-    requestAnimationFrame(loop);
-  })();
+  // Moves only while the ring is catching up with the pointer.
+  function loop() {
+    rx += (x - rx) * 0.22;
+    ry += (y - ry) * 0.22;
+    dot.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    ring.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0)`;
+    if (Math.abs(x - rx) + Math.abs(y - ry) > 0.3) requestAnimationFrame(loop); else running = false;
+  }
 }
 
 /* ==========================================================
@@ -813,30 +833,44 @@ function processModule() {
     section.style.height = distance * 0.65 + window.innerHeight + "px";
     return distance;
   }
-  let distance = measure();
-  window.addEventListener("resize", () => { distance = measure(); });
+  // Card positions are measured once (not every frame), so moving them never forces a re-layout.
+  const cards = [...track.querySelectorAll(".process__card")];
+  let lefts = [], vw = window.innerWidth;
+  function measureAll() {
+    distance = measure();
+    track.style.transform = "none";
+    lefts = cards.map((c) => c.getBoundingClientRect().left);
+    vw = window.innerWidth;
+    running = false; kick();
+  }
+  let distance = 0, running = false;
 
   function update() {
     const r = section.getBoundingClientRect();
-    const total = section.offsetHeight - window.innerHeight;
-    p = clamp(-r.top / (total || 1));
+    p = clamp(-r.top / Math.max(1, section.offsetHeight - window.innerHeight));
+    kick();
+  }
+  function kick() { if (!running) { running = true; requestAnimationFrame(loop); } }
+  function loop() {
+    smoothP += (p - smoothP) * (reduceMotion ? 1 : 0.14);
+    if (Math.abs(p - smoothP) < 0.0004) smoothP = p;
+    const x = -smoothP * distance;
+    track.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
+    bar.style.transform = `scaleX(${smoothP})`;
+    cards.forEach((card, i) => {
+      const left = lefts[i] + x;
+      // Cards ease in from the right edge: slight scale + image parallax
+      const fromRight = clamp((left - vw * 0.35) / (vw * 0.65));
+      card.style.setProperty("--enter", (1 - fromRight).toFixed(3));
+      card.style.setProperty("--shift", ((left / vw) * -40).toFixed(1) + "px");
+    });
+    // Stops when it has caught up; the next scroll starts it again.
+    if (smoothP !== p) requestAnimationFrame(loop); else running = false;
   }
   window.addEventListener("scroll", update, { passive: true });
-  update();
-
-  (function loop() {
-    smoothP += (p - smoothP) * (reduceMotion ? 1 : 0.12);
-    track.style.transform = `translate3d(${-smoothP * distance}px,0,0)`;
-    bar.style.transform = `scaleX(${smoothP})`;
-    track.querySelectorAll(".process__card").forEach((card) => {
-      const cr = card.getBoundingClientRect();
-      // Cards ease in from the right edge: slight scale + image parallax
-      const fromRight = clamp((cr.left - window.innerWidth * 0.35) / (window.innerWidth * 0.65));
-      card.style.setProperty("--enter", (1 - fromRight).toFixed(3));
-      card.style.setProperty("--shift", ((cr.left / window.innerWidth) * -40).toFixed(1) + "px");
-    });
-    requestAnimationFrame(loop);
-  })();
+  window.addEventListener("resize", () => { measureAll(); update(); });
+  window.addEventListener("load", () => { measureAll(); update(); });
+  measureAll(); update();
 }
 
 /* ---------- Start everything ---------- */

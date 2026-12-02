@@ -40,11 +40,15 @@ async function call(body) {
 }
 const ask = (body) => serial(() => call(body));
 
+// Roughly 3 characters a token; keeps the question plus the answer's room under the free plan's 8000.
+const room = (...parts) => Math.max(3000, Math.min(6000, 7800 - Math.ceil(parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join('').length / 3)));
+
 export async function groqJson({ system, prompt, schema }) {
   const msg = await ask({
     messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
     response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema } },
-    max_completion_tokens: 3500,
+    // As much room as the free plan allows: it counts the question plus this limit against 8000 tokens a minute.
+    max_completion_tokens: room(system, prompt, schema),
   });
   return JSON.parse(msg.content);
 }
