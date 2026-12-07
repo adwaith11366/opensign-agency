@@ -6,7 +6,10 @@ import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto
 import { join } from 'node:path';
 import { db, nowIso } from '../db/index.js';
 import { SITES_DIR } from '../employees/common.js';
-import { STAGES, getWorkspace, say } from './workspaces.js';
+import { getOutput } from '../db/records.js';
+import { parseHours } from '../employees/facts.js';
+import { getDetails, saveDetails } from '../employees/sitebuild.js';
+import { STAGES, getWorkspace, refreshContact, say } from './workspaces.js';
 
 export class ClientError extends Error {}
 
@@ -100,6 +103,7 @@ export function clientProject(accountId) {
     drafts: w.previews && w.status !== 'Published' ? Object.keys(PAGES).filter((k) => w.previews[k]).map((k) => ({ key: k, label: PAGES[k], url: `/client/preview/${k}` })) : [],
     live: w.publicUrls ? Object.entries(w.publicUrls).filter(([, u]) => u).map(([k, u]) => ({ label: PAGES[k], url: u })) : [],
     approvedAt: w.extra.clientApprovedAt || null,
+    contact: contactOf(w),
     // Only messages meant for the client: theirs, and the team's answers to them.
     messages: w.messages.filter((m) => m.audience === 'client').map((m) => ({ who: m.who.startsWith('Client') ? 'You' : m.who === 'Boss' ? 'OpenSign AI' : m.who, text: m.text, at: m.at })),
   };
@@ -139,4 +143,46 @@ export function clientDraftFile(accountId, which) {
   if (!path || !['website', 'landing', 'menu'].includes(which)) return null;
   const m = /^\/sites\/([a-z0-9-]+)\/([a-z0-9.-]+\.html)$/.exec(path);
   return m ? join(SITES_DIR, m[1], m[2]) : null;
+}
+
+const DAY = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const LABEL = { email: 'email', phone: 'phone', address: 'address', hours: 'opening hours', website: 'website', instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', whatsapp: 'WhatsApp' };
+
+/** The contact details their site shows now: theirs if they gave them, else what we found. */
+function contactOf(w) {
+  let biz = {};
+  try { biz = JSON.parse(getOutput(w.site_output_id)?.body || '{}').business || {}; } catch { /* no site yet */ }
+  const mine = w.details.contact || {};
+  const L = w.lead;
+  const hoursText = mine.hours || biz.hoursText || L.hours || '';
+  const week = parseHours(hoursText);
+  const known = Boolean(week);
+  return {
+    email: mine.email || biz.email || '',
+    phone: mine.phone || biz.phone || String(L.phone || '').split(/[;,]/)[0].trim(),
+    address: mine.address || biz.address || L.address || '',
+    website: mine.website || L.website || '',
+    instagram: mine.instagram || L.instagram || '',
+    facebook: mine.facebook || L.facebook || '',
+    tiktok: mine.tiktok || '',
+    whatsapp: mine.whatsapp || '',
+    // Day by day, Monday first: [open, close], or null when closed; unknown days are left empty.
+    hours: Object.fromEntries(DAY.map((d, i) => [d, known ? (week[(i + 1) % 7][0] || null) : undefined])),
+    hoursKnown: known,
+  };
+}
+
+/** The client corrects their contact details; the pages already made show them at once. */
+export function clientUpdateDetails(accountId, body = {}) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  const w = getWorkspace(me.workspaceId);
+  const before = w.details.contact || {};
+  let next;
+  try { next = saveDetails(w.lead_id, { ...getDetails(w.lead_id), contact: { ...before, ...body } }).contact; } catch (e) { throw new ClientError(e.message); }
+  const changed = Object.keys(LABEL).filter((k) => (before[k] || '') !== (next[k] || ''));
+  if (!changed.length) return clientProject(accountId);
+  const shown = refreshContact(w.id);
+  say(w.id, 'Client', `Updated their details: ${changed.map((k) => LABEL[k]).join(', ')}.${shown ? ' Their pages show the new details.' : ''}`, 'client');
+  return clientProject(accountId);
 }

@@ -24,7 +24,10 @@
   h3 { margin: 0 0 8px; }
   label { display: block; font-size: 13px; margin: 8px 0 4px; font-weight: 600; }
   select, textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; }
-  @media (max-width: 760px) { .g2 { grid-template-columns: 1fr; } }
+  .hrow { display: grid; grid-template-columns: 96px 70px 1fr auto 1fr; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
+  .hrow input[type=time] { font: inherit; padding: 6px; border: 1px solid #cfd6e0; border-radius: 8px; min-width: 0; }
+  .hrow input[type=time]:disabled { opacity: .4; }
+  @media (max-width: 760px) { .g2 { grid-template-columns: 1fr; } .hrow { grid-template-columns: 1fr 1fr; } .hrow label { justify-self: end; } .hrow span { display: none; } }
 </style>
 </head>
 <body>
@@ -36,6 +39,7 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (t) => (t ? new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const view = document.getElementById('view');
+const DAYS = { Mo: 'Monday', Tu: 'Tuesday', We: 'Wednesday', Th: 'Thursday', Fr: 'Friday', Sa: 'Saturday', Su: 'Sunday' };
 async function call(path, body) {
   const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   if (res.status === 401) { location.href = '/client'; throw new Error('Please sign in.'); }
@@ -62,6 +66,17 @@ function draw(p) {
         </div>
         ${p.plan ? `<div class="panel"><h3>The plan</h3><p>${esc(p.plan.summary)}</p><p class="small"><b>Sections:</b> ${esc(p.plan.sections.join(' · '))}</p>
           ${p.plan.questions.length ? `<div class="notice small"><b>We would like to know:</b><br>${p.plan.questions.map(esc).join('<br>')}</div>` : ''}</div>` : ''}
+        <div class="panel"><h3>Your details</h3>
+          <p class="small muted" style="margin-top:0">What your site shows. Change anything that is wrong or missing and save: your pages show it straight away.</p>
+          <form id="det">
+            <div class="grid g2" style="gap:0 12px">
+              ${[['phone', 'Phone', 'tel', '+371 2000 0000'], ['email', 'Email on the site', 'email', 'hello@yourcafe.lv'], ['address', 'Address', 'text', 'Street 1, Riga'], ['website', 'Website', 'url', 'https://'], ['instagram', 'Instagram', 'text', '@yourcafe'], ['facebook', 'Facebook', 'text', 'page name or link'], ['tiktok', 'TikTok', 'text', '@yourcafe'], ['whatsapp', 'WhatsApp', 'tel', '+371 2000 0000']].map(([k, label, type, ph]) => `<div><label for="d-${k}">${label}</label><input id="d-${k}" name="${k}" type="${type}" value="${esc(p.contact[k])}" placeholder="${esc(ph)}" style="width:100%;font:inherit;padding:8px;border:1px solid #cfd6e0;border-radius:8px"></div>`).join('')}
+            </div>
+            <label style="margin-top:12px">Opening hours ${p.contact.hoursKnown ? '' : '<span class="small muted">(we could not find them: please fill them in)</span>'}</label>
+            <div class="hours">${Object.entries(p.contact.hours).map(([d, h]) => `<div class="hrow"><b>${DAYS[d]}</b><label class="small"><input type="checkbox" data-open="${d}" ${h ? 'checked' : ''}> Open</label><input type="time" data-from="${d}" value="${esc(h?.[0] || '09:00')}" ${h ? '' : 'disabled'}><span>to</span><input type="time" data-to="${d}" value="${esc(h?.[1] || '18:00')}" ${h ? '' : 'disabled'}></div>`).join('')}</div>
+            <button class="btn primary" style="margin-top:12px">Save my details</button> <span class="small" id="det-said"></span>
+          </form>
+        </div>
         ${p.work.length ? `<div class="panel"><h3>What the team is doing</h3><div class="work">${p.work.map((t) => `<div><span>${esc(t.who)}: ${esc(t.what)}</span><span class="tag ${esc(t.status)}">${esc(t.status)}</span></div>`).join('')}</div></div>` : ''}
       </div>
       <div class="panel"><h3>Talk to us</h3>
@@ -81,6 +96,16 @@ function draw(p) {
     if (!text) return;
     try { draw(await call('/api/client/message', { kind: document.getElementById('kind').value, section: document.getElementById('sec')?.value || '', text })); document.getElementById('said').textContent = 'Sent. Thank you.'; }
     catch (err) { document.getElementById('said').textContent = err.message; }
+  };
+  // Opening hours: a closed day has no times.
+  document.querySelectorAll('[data-open]').forEach((c) => (c.onchange = () => { const d = c.dataset.open; document.querySelector(`[data-from="${d}"]`).disabled = !c.checked; document.querySelector(`[data-to="${d}"]`).disabled = !c.checked; }));
+  document.getElementById('det').onsubmit = async (e) => {
+    e.preventDefault();
+    const said = document.getElementById('det-said');
+    const body = Object.fromEntries(['phone', 'email', 'address', 'website', 'instagram', 'facebook', 'tiktok', 'whatsapp'].map((k) => [k, document.getElementById(`d-${k}`).value.trim()]));
+    body.hours = Object.fromEntries([...document.querySelectorAll('[data-open]')].map((c) => [c.dataset.open, c.checked ? [document.querySelector(`[data-from="${c.dataset.open}"]`).value, document.querySelector(`[data-to="${c.dataset.open}"]`).value] : null]));
+    try { draw(await call('/api/client/details', body)); document.getElementById('det-said').textContent = 'Saved. Your pages show the new details.'; }
+    catch (err) { said.style.color = '#b42318'; said.textContent = err.message; }
   };
   const ok = document.getElementById('approve');
   if (ok) ok.onclick = async () => { if (confirm('Tell the team you are happy with this draft?')) draw(await call('/api/client/approve', {})); };

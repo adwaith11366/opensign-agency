@@ -15,7 +15,66 @@ import { SITES_DIR, outreachLanguage, writeFile } from './common.js';
 import { freshTags, parseHours, usefulTags } from './facts.js';
 import { withoutKit } from './kit.js';
 
-const BLANK = { menu: [], reviews: [], story: [], facts: {}, takesBookings: null, orderUrl: '', notes: '' };
+const BLANK = { menu: [], reviews: [], story: [], facts: {}, takesBookings: null, orderUrl: '', notes: '', contact: {} };
+
+// The contact details a client (or the Boss) gives for their site. They win over what the map says.
+// Kept apart from the address the agency writes to, so a client can show a different email on the site.
+const DAY_KEYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+export function cleanContact(c = {}) {
+  const out = {};
+  const s = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const email = s(c.email, 120);
+  if (email) { if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i.test(email)) throw new Error('That email address does not look right.'); out.email = email; }
+  const phone = s(c.phone, 30);
+  if (phone) { if (!/^\+?[\d\s()./-]{6,}$/.test(phone) || phone.replace(/\D/g, '').length < 6) throw new Error('Write the phone number with digits only, for example +371 2000 0000.'); out.phone = phone; }
+  const address = s(c.address, 160);
+  if (address) out.address = address;
+  for (const k of ['website', 'instagram', 'facebook', 'tiktok']) {
+    const v = s(c[k], 300);
+    if (!v) continue;
+    if (/^https?:\/\//i.test(v) ? !/^https:\/\/[^\s"'<>]+$/i.test(v) : !/^@?[A-Za-z0-9_.-]{2,60}$/.test(v)) throw new Error(`The ${k} link should start with https:// (or be just the account name).`);
+    if (k === 'website' && !/^https:\/\//i.test(v)) throw new Error('The website should start with https://');
+    out[k] = v;
+  }
+  const wa = s(c.whatsapp, 30);
+  if (wa) { if (wa.replace(/\D/g, '').length < 6) throw new Error('Write the WhatsApp number with digits, for example +371 2000 0000.'); out.whatsapp = wa; }
+  // Opening hours, day by day: { Mo: ['08:00', '18:00'] } or { Mo: null } for closed.
+  if (c.hours && typeof c.hours === 'object') {
+    const rules = [];
+    for (const d of DAY_KEYS) {
+      const h = c.hours[d];
+      if (h === undefined) continue;
+      if (!h) { rules.push(`${d} off`); continue; }
+      const [a, b] = h.map((t) => s(t, 5));
+      if (!/^([01]\d|2[0-4]):[0-5]\d$/.test(a || '') || !/^([01]\d|2[0-4]):[0-5]\d$/.test(b || '')) throw new Error(`Opening hours for ${d}: use times like 08:00 and 18:00.`);
+      if (b <= a) throw new Error(`Opening hours for ${d}: closing time must be after opening time.`);
+      rules.push(`${d} ${a}-${b}`);
+    }
+    if (rules.length) out.hours = rules.join('; ');
+  } else if (typeof c.hours === 'string' && c.hours.trim()) {
+    if (!parseHours(c.hours)) throw new Error('Opening hours could not be read.');
+    out.hours = s(c.hours, 200);
+  }
+  return out;
+}
+
+/** Puts the client's own contact details into a site's spec (phone, email, address, hours, links). */
+export function applyContact(spec, lead, contact = {}) {
+  if (!contact || !Object.keys(contact).length) return spec;
+  const who = { ...lead, ...Object.fromEntries(['address', 'phone', 'email', 'instagram', 'facebook'].filter((k) => contact[k]).map((k) => [k, contact[k]])) };
+  const b = { ...spec.business };
+  if (contact.phone) b.phone = contact.phone;
+  if (contact.email) b.email = contact.email;
+  if (contact.address) { b.address = contact.address; b.mapsUrl = MAPS(who); }
+  if (contact.hours) { b.hours = templateHours(parseHours(contact.hours)); b.hoursText = contact.hours; }
+  if (contact.instagram) b.handle = `@${String(contact.instagram).replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/[@/]/g, '')}`;
+  const links = socials(who);
+  if (contact.tiktok) links.splice(-1, 0, { id: 'tiktok', label: 'TikTok', url: /^https:/.test(contact.tiktok) ? contact.tiktok : `https://www.tiktok.com/@${contact.tiktok.replace(/^@/, '')}` });
+  if (contact.whatsapp) links.splice(-1, 0, { id: 'whatsapp', label: 'WhatsApp', url: `https://wa.me/${contact.whatsapp.replace(/\D/g, '')}` });
+  b.socials = links;
+  if (contact.website) b.website = contact.website;
+  return { ...spec, business: b };
+}
 
 /** What the Boss added about a business (menu, real reviews, facts, photos are separate). */
 export function getDetails(leadId) {
@@ -33,6 +92,8 @@ export function saveDetails(leadId, d = {}) {
     takesBookings: d.takesBookings === true || d.takesBookings === false ? d.takesBookings : null,
     orderUrl: /^https:\/\//.test(d.orderUrl || '') ? line(d.orderUrl, 400) : '',
     notes: String(d.notes || '').slice(0, 2000),
+    // Contact details stay as they are unless new ones are given.
+    contact: d.contact === undefined ? getDetails(leadId).contact || {} : cleanContact(d.contact),
   };
   for (const r of clean.reviews) if (!/^\S+( \S\.)?$/.test(r.author)) throw new Error(`Write reviewer names as first name and initial, like "Maya R." (not "${r.author}").`);
   db.prepare('INSERT INTO business_details(lead_id, data, updated_at) VALUES(?,?,?) ON CONFLICT(lead_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').run(leadId, JSON.stringify(clean), nowIso());
@@ -172,7 +233,8 @@ export async function buildCinematicSite(lead, opts = {}) {
     labels: prof.labels,
     builtAt: nowIso(),
   };
-  return spec;
+  // The client's own contact details, when they gave them, win over the map listing.
+  return applyContact(spec, lead, details.contact);
 }
 
 /** Draw a spec to its file. `file` is the page's name in the site's folder. */
