@@ -118,6 +118,12 @@ function readReplies() {
 }
 
 // Add a time-driven trigger for this function: every 10 minutes.
+// While Render is redeploying or waking up, the address does not answer for a minute or two. That is
+// normal, so it is skipped quietly instead of failing (a failure makes Google email you an error report).
 function keepAwake() {
-  UrlFetchApp.fetch(APP_URL + '/health', { muteHttpExceptions: true });
+  try {
+    UrlFetchApp.fetch(APP_URL + '/health', { muteHttpExceptions: true });
+  } catch (e) {
+    console.log('The app did not answer this time: ' + e.message);
+  }
 }
