@@ -55,6 +55,34 @@ export function sessionUser(req) {
   }
 }
 
+// Client logins have their own cookie, signed differently, so it can never open the Boss's pages.
+const CLIENT_COOKIE = 'os_client';
+const CLIENT_MAX_AGE_S = 3 * 24 * 3600;
+const signClient = (payload) => sign(`client:${payload}`);
+
+export function issueClientCookie(res, accountId, https = false) {
+  const payload = Buffer.from(JSON.stringify({ c: accountId, exp: Date.now() + CLIENT_MAX_AGE_S * 1000 })).toString('base64url');
+  res.setHeader('Set-Cookie', `${CLIENT_COOKIE}=${payload}.${signClient(payload)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${CLIENT_MAX_AGE_S}${https ? '; Secure' : ''}`);
+}
+
+export function clearClientCookie(res) {
+  res.setHeader('Set-Cookie', `${CLIENT_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+}
+
+/** The signed-in client's account id, or null. */
+export function clientSession(req) {
+  const raw = (req.headers.cookie || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(`${CLIENT_COOKIE}=`));
+  if (!raw) return null;
+  const [payload, sig] = raw.slice(CLIENT_COOKIE.length + 1).split('.');
+  if (!payload || !sig || !safeEqual(sig, signClient(payload))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    return data.exp > Date.now() && Number.isInteger(data.c) ? data.c : null;
+  } catch {
+    return null;
+  }
+}
+
 export function requireBoss(req, res, next) {
   if (sessionUser(req)) return next();
   if (req.originalUrl.startsWith('/api/')) return res.status(401).json({ error: 'Not signed in' });

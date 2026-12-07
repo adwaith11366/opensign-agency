@@ -366,10 +366,12 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
             </div>` : ''}
 
             <div class="panel"><h3>Talk it through</h3>
-              <div class="ws-chat">${w.messages.map((m) => `<div class="msg ${m.who === 'Boss' ? 'user' : 'assistant'}"><b class="small">${esc(m.who)}</b> <span class="muted small">${fmt(m.at)}</span><div>${esc(m.text)}</div></div>`).join('')}</div>
-              <form id="ws-say" style="display:flex;gap:8px;margin-top:8px"><input type="text" id="ws-msg" style="flex:1" placeholder="Tell Arturs what to change; he uses it in the next plan and build"><button class="btn primary">Send</button></form>
+              <div class="ws-chat">${w.messages.map((m) => `<div class="msg ${m.who === 'Boss' ? 'user' : 'assistant'}"${m.who === 'Client' ? ' style="background:#fff2d6"' : ''}><b class="small">${esc(m.who === 'Client' ? 'Client (from their login)' : m.who)}</b> <span class="muted small">${fmt(m.at)}${m.audience === 'client' && m.who !== 'Client' ? ' · client sees this' : ''}</span><div>${esc(m.text)}</div></div>`).join('')}</div>
+              <form id="ws-say" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input type="text" id="ws-msg" style="flex:1;min-width:220px" placeholder="Tell Arturs what to change; he uses it in the next plan and build"><label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="ws-toclient"> Client sees this</label><button class="btn primary">Send</button></form>
               ${w.tasks.length ? `<div class="small muted" style="margin-top:8px">${w.tasks.map((t) => `<a href="#" data-task="${esc(t.task_id)}">${esc(t.task_id)}</a> ${badge(t.status)}`).join(' ')}</div>` : ''}
             </div>
+
+            <div class="panel"><h3>Client login</h3><div id="ws-client" class="small muted">Loading…</div></div>
           </div>
         </div>`;
       wireTasks();
@@ -398,7 +400,23 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
       x('final', () => run(() => post(`/api/workspaces/${id}/final`), 'Summary ready: copy it into Claude', async (r) => { await navigator.clipboard.writeText(r.text).catch(() => {}); await refresh(); }));
       x('publish', () => confirm(`Publish for ${L.name}? The demo notice goes and bookings${w.deliverables.ordering ? ' and orders' : ''} become real.`) && run(() => post(`/api/workspaces/${id}/publish`), 'Published', refresh));
       x('tables', () => { const n = Number(prompt('How many tables?', '10')); if (!n) return; const win = window.open('', '_blank'); win.document.write(`<title>QR codes</title><style>body{font-family:sans-serif;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:20px}div{text-align:center;border:1px dashed #999;padding:12px}img{width:160px}</style>${Array.from({ length: Math.min(n, 60) }, (_, i) => `<div><img src="/api/workspaces/${id}/qr.svg?t=${i + 1}"><br><b>${esc(L.name)}</b><br>Table ${i + 1}</div>`).join('')}`); });
-      document.getElementById('ws-say').onsubmit = (e) => { e.preventDefault(); const t = document.getElementById('ws-msg').value.trim(); if (t) run(() => post(`/api/workspaces/${id}/message`, { text: t }), 'Noted for Arturs', refresh); };
+      document.getElementById('ws-say').onsubmit = (e) => { e.preventDefault(); const t = document.getElementById('ws-msg').value.trim(); const toClient = document.getElementById('ws-toclient').checked; if (t) run(() => post(`/api/workspaces/${id}/message`, { text: t, toClient }), toClient ? 'Sent to the client and Arturs' : 'Noted for Arturs', refresh); };
+      // The client's own login: only their project, drafts with our watermark, and this conversation.
+      const clientBox = async (fresh = null) => {
+        const box = document.getElementById('ws-client');
+        if (!box) return;
+        const info = await api(`/api/workspaces/${id}/client-login`).catch(() => null);
+        const portal = `${location.origin}/client`;
+        box.className = 'small';
+        box.innerHTML = `${fresh ? `<div class="notice">Give these to ${esc(L.name)}. The password is shown only now.<br>Address: <b>${esc(portal)}</b><br>Username: <b>${esc(fresh.username)}</b><br>Password: <b>${esc(fresh.password)}</b><br><button class="btn small" data-c="copy" style="margin-top:6px">Copy all three</button></div>` : ''}
+          ${info ? `<p>Username <b>${esc(info.username)}</b> · ${info.on ? 'on' : '<b>turned off</b>'} · ${info.last_login ? `last signed in ${fmt(info.last_login)}` : 'not signed in yet'}</p>` : '<p class="muted">They can sign in at /client to follow the work, open the drafts, and send suggestions or approve. They see this project only.</p>'}
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-c="make">${info ? 'New password' : 'Create client login'}</button>${info ? `<button class="btn small" data-c="toggle">${info.on ? 'Turn off' : 'Turn on'}</button>` : ''}</div>`;
+        const c = (n, fn) => box.querySelectorAll(`[data-c="${n}"]`).forEach((b) => (b.onclick = fn));
+        c('make', async () => { if (info && !confirm('Make a new password? The old one stops working.')) return; try { clientBox(await post(`/api/workspaces/${id}/client-login`)); } catch (err) { toast(err.message); } });
+        c('toggle', async () => { try { await api(`/api/workspaces/${id}/client-login`, { method: 'PUT', body: { on: !info.on } }); clientBox(); } catch (err) { toast(err.message); } });
+        c('copy', async () => { await navigator.clipboard.writeText(`Your project at OpenSign AI\n${portal}\nUsername: ${fresh.username}\nPassword: ${fresh.password}`).catch(() => {}); toast('Copied'); });
+      };
+      clientBox();
       document.getElementById('ws-up').onsubmit = async (e) => {
         e.preventDefault();
         const files = [...document.getElementById('ws-file').files];

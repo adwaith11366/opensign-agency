@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your project · OpenSign AI</title>
+<link rel="icon" type="image/png" href="/assets/icon.png">
+<link rel="stylesheet" href="/assets/styles.css">
+<style>
+  body { background: #f4f6f9; }
+  .cl { max-width: 1040px; margin: 0 auto; padding: 22px 18px 60px; }
+  .cl-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .cl-top img { height: 34px; }
+  .steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  .steps span { padding: 5px 10px; border-radius: 20px; background: #e8ecf2; font-size: 13px; color: #5a6472; }
+  .steps .done { background: #dff3e8; color: #1d6b43; }
+  .steps .on { background: #0a6c96; color: #fff; font-weight: 600; }
+  .chat { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; margin-bottom: 10px; }
+  .work { display: grid; gap: 6px; }
+  .work div { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; border-bottom: 1px solid #eef1f5; padding-bottom: 6px; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #eef1f5; white-space: nowrap; }
+  .tag.Done { background: #dff3e8; color: #1d6b43; } .tag.Waiting { background: #fff2d6; color: #7a5600; }
+  h2 { margin: 0 0 4px; font-size: 24px; }
+  h3 { margin: 0 0 8px; }
+  label { display: block; font-size: 13px; margin: 8px 0 4px; font-weight: 600; }
+  select, textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; }
+  @media (max-width: 760px) { .g2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="cl">
+  <div class="cl-top"><img src="/assets/logo.webp" alt="OpenSign AI"><button class="btn" id="out">Sign out</button></div>
+  <div id="view" class="muted">Loading your project…</div>
+</div>
+<script>
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (t) => (t ? new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const view = document.getElementById('view');
+async function call(path, body) {
+  const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (res.status === 401) { location.href = '/client'; throw new Error('Please sign in.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong');
+  return data;
+}
+function draw(p) {
+  const step = p.stages.indexOf(p.status);
+  view.className = '';
+  view.innerHTML = `
+    <div class="panel"><h2>${esc(p.business)}</h2>
+      <div class="muted">We are making: ${esc(p.making.join(', ') || 'your website')}</div>
+      <div class="steps">${p.stages.map((s, i) => `<span class="${i < step ? 'done' : i === step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('')}</div>
+      <p style="margin:8px 0 0">${esc(p.now)}</p>
+    </div>
+    <div class="grid g2" style="margin-top:14px;align-items:start">
+      <div class="grid">
+        <div class="panel"><h3>Your pages</h3>
+          ${p.live.length ? `<p>Online now:</p>${p.live.map((l) => `<p><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a></p>`).join('')}` : ''}
+          ${p.drafts.length ? `<p class="small muted">Drafts, for you to check. They carry our watermark until they are finished and online.</p><div style="display:flex;gap:8px;flex-wrap:wrap">${p.drafts.map((d) => `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">Open ${esc(d.label.toLowerCase())}</a>`).join('')}</div>
+            ${p.approvedAt ? `<div class="notice" style="margin-top:10px">You approved this draft on ${esc(when(p.approvedAt))}. Thank you.</div>` : `<button class="btn good" id="approve" style="margin-top:12px">I'm happy with this draft</button>`}`
+          : p.live.length ? '' : '<p class="muted">No draft yet. You will see it here as soon as it is ready.</p>'}
+        </div>
+        ${p.plan ? `<div class="panel"><h3>The plan</h3><p>${esc(p.plan.summary)}</p><p class="small"><b>Sections:</b> ${esc(p.plan.sections.join(' · '))}</p>
+          ${p.plan.questions.length ? `<div class="notice small"><b>We would like to know:</b><br>${p.plan.questions.map(esc).join('<br>')}</div>` : ''}</div>` : ''}
+        ${p.work.length ? `<div class="panel"><h3>What the team is doing</h3><div class="work">${p.work.map((t) => `<div><span>${esc(t.who)}: ${esc(t.what)}</span><span class="tag ${esc(t.status)}">${esc(t.status)}</span></div>`).join('')}</div></div>` : ''}
+      </div>
+      <div class="panel"><h3>Talk to us</h3>
+        <div class="chat" id="chat">${p.messages.map((m) => `<div class="msg ${m.who === 'You' ? 'user' : 'assistant'}"><b class="small">${esc(m.who)}</b> <span class="small" style="opacity:.7">${esc(when(m.at))}</span><div>${esc(m.text)}</div></div>`).join('') || '<p class="muted small">Suggestions, changes you would like, or questions: write them here and the team gets them straight away.</p>'}</div>
+        <form id="say">
+          <label for="kind">This is a</label><select id="kind"><option value="suggestion">Suggestion</option><option value="change">Change request</option><option value="question">Question</option></select>
+          ${p.plan ? `<label for="sec">About</label><select id="sec"><option value="">The whole project</option>${p.plan.sections.map((s) => `<option>${esc(s)}</option>`).join('')}</select>` : ''}
+          <label for="txt">Your message</label><textarea id="txt" rows="4" maxlength="2000" required></textarea>
+          <button class="btn primary" style="margin-top:10px">Send</button> <span class="small muted" id="said"></span>
+        </form>
+      </div>
+    </div>`;
+  const chat = document.getElementById('chat'); chat.scrollTop = chat.scrollHeight;
+  document.getElementById('say').onsubmit = async (e) => {
+    e.preventDefault();
+    const text = document.getElementById('txt').value.trim();
+    if (!text) return;
+    try { draw(await call('/api/client/message', { kind: document.getElementById('kind').value, section: document.getElementById('sec')?.value || '', text })); document.getElementById('said').textContent = 'Sent. Thank you.'; }
+    catch (err) { document.getElementById('said').textContent = err.message; }
+  };
+  const ok = document.getElementById('approve');
+  if (ok) ok.onclick = async () => { if (confirm('Tell the team you are happy with this draft?')) draw(await call('/api/client/approve', {})); };
+}
+document.getElementById('out').onclick = async () => { await fetch('/api/client/logout', { method: 'POST' }); location.href = '/client'; };
+call('/api/client/project').then(draw).catch((e) => { view.textContent = e.message; });
+</script>
+</body>
+</html>

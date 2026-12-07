@@ -39,8 +39,9 @@ export function ensureWorkspace(leadId, note = null) {
   return w;
 }
 
-export function say(id, who, text) {
-  db.prepare('INSERT INTO workspace_messages(workspace_id, who, text, at) VALUES(?,?,?,?)').run(id, who, String(text).slice(0, 4000), nowIso());
+/** A message in the workspace. audience 'client' = the client sees it too in their login. */
+export function say(id, who, text, audience = 'team') {
+  db.prepare('INSERT INTO workspace_messages(workspace_id, who, text, at, audience) VALUES(?,?,?,?,?)').run(id, who, String(text).slice(0, 4000), nowIso(), audience === 'client' ? 'client' : 'team');
   db.prepare('UPDATE workspaces SET updated_at = ? WHERE id = ?').run(nowIso(), id);
 }
 
@@ -128,7 +129,7 @@ function cleanPlan(p) {
 const needsText = (w) => [
   ...w.briefs.slice(0, 2).map((b) => `Requirements (from the emails): ${JSON.stringify(b)}`),
   ...w.mail.filter((m) => m.who === 'Client').map((m) => `Client wrote: """${String(m.text).slice(0, 1500)}"""`),
-  ...w.messages.filter((m) => m.who === 'Boss').map((m) => `Boss: ${m.text}`),
+  ...w.messages.filter((m) => m.who === 'Boss' || m.who === 'Client').map((m) => `${m.who === 'Client' ? 'Client (in their login)' : 'Boss'}: ${m.text}`),
   w.wishes.notes ? `Wishes noted by the Boss: ${w.wishes.notes}` : '',
 ].filter(Boolean).join('\n');
 

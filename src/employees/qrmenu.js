@@ -2,6 +2,7 @@
 // colour grading, and (when the client wants it) ordering from the table or for pickup.
 
 import { fontsUrl } from './brand.js';
+import { agencyHost, demoGuard } from './watermark.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '');
@@ -132,5 +133,6 @@ if (ORDER.on) {
   draw();
 }
 </script>
+${demo ? demoGuard({ host: agencyHost(), business: b.name }) : ''}
 </body></html>`;
 }

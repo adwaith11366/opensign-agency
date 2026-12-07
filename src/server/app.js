@@ -1,6 +1,7 @@
 // HTTP server: Boss Command Center (login, API, dashboard), client demo sites and their public endpoints.
 import express from 'express';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { demoGuard } from '../employees/watermark.js';
 import { join, resolve } from 'node:path';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
@@ -21,7 +22,8 @@ import { chat } from '../chat/assistant.js';
 import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
-import { checkCredentials, clearCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
+import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
+import { ClientError, checkClient, clientApprove, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, setClientLogin } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -59,7 +61,7 @@ export function createApp() {
     try {
       await fn(req, res);
     } catch (err) {
-      const status = err instanceof TaskError || err instanceof ApprovalError || err instanceof MailError || err instanceof WebsiteError || err instanceof WorkspaceError ? 400 : 500;
+      const status = err instanceof TaskError || err instanceof ApprovalError || err instanceof MailError || err instanceof WebsiteError || err instanceof WorkspaceError || err instanceof ClientError ? 400 : 500;
       if (status === 500) console.error(err);
       res.status(status).json({ error: err.message });
     }
@@ -85,7 +87,14 @@ export function createApp() {
   });
 
   // The cinematic template's shared files (styles, animations, booking form, chatbot).
-  app.use('/tpl/cinematic', (req, res, next) => { res.setHeader('Access-Control-Allow-Origin', '*'); next(); }, express.static(resolve('templates/cinematic'), { maxAge: '1h', index: false, dotfiles: 'deny', extensions: false, setHeaders: (res, p) => { if (/\.(md|html)$/.test(p)) res.statusCode = 404; } }));
+  // A copy of a site put up on another website cannot borrow these files (its pages would be sent from elsewhere).
+  app.use('/tpl/cinematic', (req, res, next) => {
+    let from = null;
+    try { from = req.get('referer') ? new URL(req.get('referer')).host : null; } catch { /* no usable address */ }
+    if (from && from !== req.get('host')) return res.status(403).send('These files belong to OpenSign AI.');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    next();
+  }, express.static(resolve('templates/cinematic'), { maxAge: '1h', index: false, dotfiles: 'deny', extensions: false, setHeaders: (res, p) => { if (/\.(md|html)$/.test(p)) res.statusCode = 404; } }));
   // Photos the Boss added: public, because demo sites show them.
   app.get('/media/:id', (req, res) => {
     const m = /^\d+$/.test(req.params.id) ? mediaFile(Number(req.params.id)) : null;
@@ -94,6 +103,18 @@ export function createApp() {
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.type(m.mime).send(Buffer.from(m.data, 'base64'));
   });
+
+  // A demo page with the agency's watermark added if it has none yet; false for any other page.
+  function sendDemo(file, req, res) {
+    if (!existsSync(file)) return false;
+    const html = readFileSync(file, 'utf8');
+    if (!/name="robots" content="noindex/.test(html) || html.includes('class="os-wm"')) return false;
+    const business = (/<title>([^<·]*)/.exec(html)?.[1] || '').trim().replace(/&amp;/g, '&');
+    const guard = demoGuard({ host: req.hostname, business });
+    const end = html.lastIndexOf('</body>');
+    res.type('html').send(end < 0 ? html + guard : `${html.slice(0, end)}${guard}\n${html.slice(end)}`);
+    return true;
+  }
 
   // Client demo sites, the chat widget, and their public endpoints.
   // Pages are written by the AI model, so they run sandboxed (no access to the Boss's session),
@@ -104,6 +125,9 @@ export function createApp() {
     const approved = db.prepare("SELECT 1 FROM outputs WHERE kind = 'site' AND client_slug = ? AND status IN ('approved','published') LIMIT 1").get(slug);
     if ((!approved || /\/draft-[^/]*\.html$/i.test(decodeURIComponent(req.path))) && !sessionUser(req)) return res.status(404).send('Not found');
     res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups');
+    // Demo pages (they carry noindex) made before the watermark existed get it as they are sent.
+    const rel = decodeURIComponent(req.path).replace(/\/$/, '/index.html');
+    if (/^\/[a-z0-9-]+\/[a-z0-9.-]*\.html$/i.test(rel) && sendDemo(join(SITES_DIR, rel), req, res)) return;
     next();
   }, express.static(resolve(SITES_DIR), { index: 'index.html', dotfiles: 'deny' }));
   // Sandboxed pages have no origin of their own, so the public endpoints must allow any origin (no cookies involved).
@@ -145,6 +169,38 @@ export function createApp() {
   }));
 
   // ---------- Boss only ----------
+  // ---------- a client's own login: their project only ----------
+  app.get('/client', (req, res) => res.sendFile(join(PUBLIC_DIR, clientSession(req) ? 'client.html' : 'client-login.html')));
+  app.post('/api/client/login', (req, res) => {
+    if (!loginAllowed(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes.' });
+    const a = checkClient(String(req.body?.username || ''), String(req.body?.password || ''));
+    if (!a) {
+      loginFailed(req.ip);
+      return res.status(401).json({ error: 'Wrong username or password' });
+    }
+    issueClientCookie(res, a.id, req.secure);
+    res.json({ ok: true });
+  });
+  app.post('/api/client/logout', (req, res) => { clearClientCookie(res); res.json({ ok: true }); });
+  const asClient = (fn) => wrap(async (req, res) => {
+    const id = clientSession(req);
+    if (!id) return res.status(401).json({ error: 'Please sign in.' });
+    await fn(id, req, res);
+  });
+  app.get('/api/client/project', asClient((id, req, res) => res.json(clientProject(id))));
+  app.post('/api/client/message', rateLimit('client-msg', 20, 600000));
+  app.post('/api/client/message', asClient((id, req, res) => res.json(clientMessage(id, req.body || {}))));
+  app.post('/api/client/approve', asClient((id, req, res) => res.json(clientApprove(id))));
+  // Their drafts, watermarked like every demo, sandboxed like every site page.
+  app.get('/client/preview/:which', (req, res) => {
+    const id = clientSession(req);
+    const file = id ? clientDraftFile(id, req.params.which) : null;
+    if (!file || !existsSync(file)) return res.status(404).send('Not found');
+    res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups');
+    res.setHeader('Cache-Control', 'no-store');
+    if (!sendDemo(file, req, res)) res.sendFile(file);
+  });
+
   app.use(['/app', '/files', '/api'], requireBoss);
   app.get('/app', (req, res) => res.sendFile(join(PUBLIC_DIR, 'app.html')));
   app.use('/files', (req, res, next) => {
@@ -315,10 +371,13 @@ export function createApp() {
     res.json(w);
   }));
   app.put('/api/workspaces/:id', wrap((req, res) => res.json(updateWorkspace(Number(req.params.id), req.body || {}))));
+  app.get('/api/workspaces/:id/client-login', wrap((req, res) => res.json(clientLoginInfo(Number(req.params.id)))));
+  app.post('/api/workspaces/:id/client-login', wrap((req, res) => res.json(createClientLogin(Number(req.params.id)))));
+  app.put('/api/workspaces/:id/client-login', wrap((req, res) => res.json(setClientLogin(Number(req.params.id), Boolean(req.body?.on)))));
   app.post('/api/workspaces/:id/message', wrap((req, res) => {
     const text = String(req.body?.text || '').trim();
     if (!text) return res.status(400).json({ error: 'Write something first' });
-    say(Number(req.params.id), 'Boss', text);
+    say(Number(req.params.id), 'Boss', text, req.body?.toClient ? 'client' : 'team');
     res.json(getWorkspace(Number(req.params.id)));
   }));
   app.post('/api/workspaces/:id/plan', wrap(async (req, res) => res.json(await proposePlan(Number(req.params.id)))));
