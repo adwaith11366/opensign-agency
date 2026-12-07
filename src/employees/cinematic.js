@@ -3,6 +3,7 @@
 // booking form and chatbot are shared files served at /tpl/cinematic/.
 
 import { fontsUrl } from './brand.js';
+import { agencyHost, demoGuard } from './watermark.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '');
@@ -323,6 +324,7 @@ export function renderCinematic(spec) {
   <script src="${TPL}/js/reservation.js"></script>
   <script src="${TPL}/js/chatbot.js"></script>
   <script src="${TPL}/js/main.js"></script>
+  ${spec.demo ? demoGuard({ host: agencyHost(), business: b.name }) : ''}
 </body>
 </html>`;
 }

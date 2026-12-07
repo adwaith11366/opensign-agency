@@ -210,7 +210,19 @@ CREATE TABLE IF NOT EXISTS workspace_messages (
   workspace_id  INTEGER NOT NULL,
   who           TEXT NOT NULL,
   text          TEXT NOT NULL,
-  at            TEXT NOT NULL
+  at            TEXT NOT NULL,
+  audience      TEXT NOT NULL DEFAULT 'team'
+);
+-- A client's own login to their workspace (the password is kept only as a scrypt hash).
+CREATE TABLE IF NOT EXISTS client_accounts (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id  INTEGER NOT NULL UNIQUE,
+  username      TEXT NOT NULL UNIQUE,
+  pass_hash     TEXT NOT NULL,
+  pass_salt     TEXT NOT NULL,
+  disabled      INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  last_login    TEXT
 );
 -- Orders from a client's QR menu.
 CREATE TABLE IF NOT EXISTS orders (
@@ -242,6 +254,7 @@ CREATE TABLE IF NOT EXISTS settings (
 if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'lead_id'").get()) db.exec('ALTER TABLE tasks ADD COLUMN lead_id INTEGER');
 if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'project_id'").get()) db.exec('ALTER TABLE tasks ADD COLUMN project_id INTEGER');
 if (!db.prepare("SELECT 1 FROM pragma_table_info('outputs') WHERE name = 'edited_at'").get()) db.exec('ALTER TABLE outputs ADD COLUMN edited_at TEXT');
+if (!db.prepare("SELECT 1 FROM pragma_table_info('workspace_messages') WHERE name = 'audience'").get()) db.exec("ALTER TABLE workspace_messages ADD COLUMN audience TEXT NOT NULL DEFAULT 'team'");
 
 export const nowIso = () => new Date().toISOString();
 
