@@ -112,3 +112,27 @@ test('demo pages: watermark, guards and copyright; a business name cannot break 
   assert.match(g, /©/);
   assert.equal((g.match(/<\/script>/g) || []).length, 1, 'only the guard closes its own script');
 });
+
+test('the client corrects their contact details; bad ones are refused, good ones reach the site', async () => {
+  const { username, password } = cl.createClientLogin(wa.id);
+  const { cookie } = await login(username, password);
+  const post = (body) => fetch(base + '/api/client/details', { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await post({ email: 'not-an-email' })).status, 400);
+  assert.equal((await post({ phone: 'call me' })).status, 400);
+  assert.equal((await post({ hours: { Mo: ['18:00', '08:00'] } })).status, 400);
+  const r = await post({ phone: '+371 2000 1111', email: 'hello@abele.lv', instagram: '@abele', hours: { Mo: ['08:00', '18:00'], Tu: ['08:00', '18:00'], Su: null } });
+  assert.equal(r.status, 200);
+  const p = await r.json();
+  assert.equal(p.contact.phone, '+371 2000 1111');
+  assert.deepEqual(p.contact.hours.Mo, ['08:00', '18:00']);
+  assert.equal(p.contact.hours.Su, null);
+  assert.ok(p.messages.some((m) => /Updated their details: email, phone, opening hours, Instagram/.test(m.text)));
+  // The lead's own email (where the agency writes) is untouched.
+  assert.equal(db.prepare('SELECT email FROM leads WHERE id = ?').get(a.id).email, 'a1@example.com');
+  // A site built now uses them.
+  const { applyContact, getDetails } = await import('../src/employees/sitebuild.js');
+  const spec = applyContact({ business: { name: 'Ābele', phone: '1', socials: [] } }, a, getDetails(a.id).contact);
+  assert.equal(spec.business.phone, '+371 2000 1111');
+  assert.equal(spec.business.hoursText, 'Mo 08:00-18:00; Tu 08:00-18:00; Su off');
+  assert.ok(spec.business.socials.some((s) => s.url === 'https://www.instagram.com/abele'));
+});

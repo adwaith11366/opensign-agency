@@ -9,7 +9,7 @@ import { businessSubjects, dishSubject, subjectPicker } from './dishes.js';
 
 const RAW = JSON.parse(readFileSync(new URL('./unsplash.json', import.meta.url), 'utf8'));
 // Opening videos: free Pexels clips, converted to short files that scrub with the scroll (templates/cinematic/video).
-export const VIDEOS = JSON.parse(readFileSync(new URL('./videos.json', import.meta.url), 'utf8')).map((v) => ({ ...v, src: `/tpl/cinematic/video/${v.file}.mp4`, poster: `/tpl/cinematic/video/${v.file}.jpg` }));
+export const VIDEOS = JSON.parse(readFileSync(new URL('./videos.json', import.meta.url), 'utf8')).map((v) => ({ ...v, src: `/tpl/cinematic/video/${v.file}.mp4`, poster: `/tpl/cinematic/video/${v.file}.jpg`, mobile: v.mobile ? `/tpl/cinematic/video/${v.mobile}.mp4` : null }));
 
 // Which clips suit a business: by its kind, and for food places by the cuisine on its map listing.
 const CUISINE = [
@@ -166,7 +166,7 @@ export function pickVideo({ category, cuisine, leadId, seed }) {
   }
   const r = rng(`${seed}:video`);
   const v = list.map((x) => [x, r() + (used.get(x.file) || 0)]).sort((a, b) => a[1] - b[1])[0][0];
-  return { src: v.src, poster: v.poster, by: v.by, source: v.source, licence: v.licence, subject: v.subject, focus: v.focus || [0.5, 0.5] };
+  return { src: v.src, mobile: v.mobile, poster: v.poster, by: v.by, source: v.source, licence: v.licence, subject: v.subject, focus: v.focus || [0.5, 0.5] };
 }
 
 /** The Boss adds a photo: an uploaded image (data URL, already resized in the browser) or a web address. */

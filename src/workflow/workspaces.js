@@ -11,7 +11,7 @@ import { DEFAULT_ORDER, SECTION_NAMES, renderCinematic } from '../employees/cine
 import { SITES_DIR, outreachLanguage, writeFile } from '../employees/common.js';
 import { withoutKit } from '../employees/kit.js';
 import { renderMenuPage } from '../employees/qrmenu.js';
-import { buildCinematicSite, getDetails } from '../employees/sitebuild.js';
+import { applyContact, buildCinematicSite, getDetails } from '../employees/sitebuild.js';
 import { BlockedError } from './errors.js';
 import { baseUrl, siteSlugFor } from './packages.js';
 import { createTask } from './tasks.js';
@@ -291,6 +291,39 @@ ${w.messages.map((m) => `- ${m.who}: ${m.text}`).join('\n')}
   return { text };
 }
 
+const landingOf = (spec) => ({ ...spec, layout: { order: ['signatures', 'menu', ...(spec.layout?.custom || []).map((s) => s.id), 'reserve'], hidden: [], custom: spec.layout?.custom || [] } });
+
+/** Writes the client's pages from a spec: the live pages once published, otherwise the current drafts. */
+function writePages(w, spec, live) {
+  const dir = join(SITES_DIR, spec.slug);
+  if (live) {
+    if (w.deliverables.website || !w.deliverables.landing) writeFile(dir, 'index.html', renderCinematic(spec));
+    if (w.deliverables.landing) {
+      writeFile(dir, 'landing.html', renderCinematic(landingOf(spec)));
+      if (!w.deliverables.website) writeFile(dir, 'index.html', renderCinematic(landingOf(spec)));
+    }
+    if (w.deliverables.qrmenu) writeFile(dir, 'menu.html', menuPage(spec, w, false));
+    return;
+  }
+  const file = (p) => (p && /\.html$/.test(p) ? p.split('/').pop() : null);
+  if (file(w.previews?.website)) writeFile(dir, file(w.previews.website), renderCinematic(spec));
+  if (file(w.extra.landingPath)) writeFile(dir, file(w.extra.landingPath), renderCinematic(landingOf(spec)));
+  if (file(w.extra.menuPath)) writeFile(dir, file(w.extra.menuPath), menuPage(spec, w, true));
+}
+
+/** New contact details (phone, email, hours, links) go straight into the pages already made. No AI, no rebuild. */
+export function refreshContact(id) {
+  const w = getWorkspace(id);
+  if (!w?.site_output_id) return false;
+  const o = getOutput(w.site_output_id);
+  const before = parse(o.body, null);
+  if (!before?.slug) return false;
+  const spec = applyContact(before, w.lead, w.details.contact);
+  writePages(w, spec, w.status === 'Published');
+  editOutput(o.id, { body: JSON.stringify(spec, null, 2) });
+  return true;
+}
+
 /** Put the client's pages online for the business: the demo notice goes, bookings and orders become real. */
 export function publishWorkspace(id) {
   const w = getWorkspace(id);
@@ -298,14 +331,7 @@ export function publishWorkspace(id) {
   const o = getOutput(w.site_output_id);
   const spec = { ...parse(o.body, {}), demo: false };
   const slug = spec.slug;
-  const dir = join(SITES_DIR, slug);
-  if (w.deliverables.website || !w.deliverables.landing) writeFile(dir, 'index.html', renderCinematic(spec));
-  if (w.deliverables.landing) {
-    const landing = { ...spec, layout: { order: ['signatures', 'menu', ...(spec.layout?.custom || []).map((s) => s.id), 'reserve'], hidden: [], custom: spec.layout?.custom || [] } };
-    writeFile(dir, w.deliverables.website ? 'landing.html' : 'index.html', renderCinematic(landing));
-    if (!w.deliverables.website) writeFile(dir, 'landing.html', renderCinematic(landing));
-  }
-  if (w.deliverables.qrmenu) writeFile(dir, 'menu.html', menuPage(spec, w, false));
+  writePages(w, spec, true);
   editOutput(o.id, { body: JSON.stringify(spec, null, 2) });
   db.prepare("UPDATE outputs SET path = ? WHERE id = ?").run(`/sites/${slug}/`, o.id);
   setOutputStatus(o.id, 'approved', 'Published from the workspace');

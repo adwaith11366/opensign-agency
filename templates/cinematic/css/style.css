@@ -223,9 +223,16 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
   opacity: 1; transform: none; transition-delay: .25s;
 }
 .accordion__panel:not(.is-active) h3 { writing-mode: vertical-rl; transform: rotate(180deg); }
+/* On phones the four dishes are cards, each with its name, words and price, that zoom in as they scroll into view. */
 @media (max-width: 760px) {
-  .accordion { flex-direction: column; height: 760px; }
+  .accordion { display: grid; grid-template-columns: 1fr; height: auto; gap: 14px; }
+  .accordion__panel, .accordion__panel.is-active { flex: none; height: min(108vw, 440px); }
   .accordion__panel:not(.is-active) h3 { writing-mode: horizontal-tb; transform: none; }
+  .accordion__body h3 { white-space: normal; font-size: clamp(28px, 8vw, 38px); }
+  .accordion__body { padding: 22px; }
+  .accordion__panel p, .accordion__panel .accordion__price { opacity: 1; transform: none; }
+  .accordion__panel::before, .accordion__panel.is-active::before { filter: none; transform: scale(1.18); transition: transform 1.6s var(--ease); }
+  .accordion__panel.is-in::before { transform: scale(1); }
 }
 
 /* ==========================================================
@@ -355,13 +362,19 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 }
 .sample-note { color: var(--muted); font-size: 14px; margin: -30px 0 34px; }
 .photo-credit a { text-decoration: underline; }
-@media (max-width: 600px) { .concept { left: 12px; right: 84px; transform: none; max-width: none; border-radius: 14px; } }
+.concept__short { display: none; }
+@media (max-width: 600px) {
+  .concept { left: 12px; right: 84px; bottom: 22px; transform: none; max-width: none; border-radius: 14px; font-size: 11.5px; padding: 6px 12px; }
+  .concept__long { display: none; }
+  .concept__short { display: inline; }
+}
 
 /* Colour grading chosen for the business (warmer and richer for food). */
 .photo-reveal img, .process__card img, .social__grid img, .reserve__photo img { filter: var(--grade, none); }
 /* Over the opening video or photo, text is always light, whatever the page colours are. */
 .hero__content, .hero__late, .hero .display, .scroll-hint { color: #f7f2ea; }
 .hero__sub { color: rgba(247, 242, 234, 0.9); }
+.hero .eyebrow { color: color-mix(in srgb, var(--accent) 35%, #fff); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5); }
 /* The same over the dish and step photos (they have a dark fade at the bottom), also on light pages. */
 .accordion .accordion__body, .process .process__text { color: #f7f2ea; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35); }
 .accordion .accordion__body p, .process .process__text p { color: rgba(247, 242, 234, 0.86); }

@@ -23,7 +23,7 @@ import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
-import { ClientError, checkClient, clientApprove, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, setClientLogin } from '../workflow/clients.js';
+import { ClientError, checkClient, clientApprove, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, setClientLogin } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -191,6 +191,8 @@ export function createApp() {
   app.post('/api/client/message', rateLimit('client-msg', 20, 600000));
   app.post('/api/client/message', asClient((id, req, res) => res.json(clientMessage(id, req.body || {}))));
   app.post('/api/client/approve', asClient((id, req, res) => res.json(clientApprove(id))));
+  app.post('/api/client/details', rateLimit('client-details', 20, 600000));
+  app.post('/api/client/details', asClient((id, req, res) => res.json(clientUpdateDetails(id, req.body || {}))));
   // Their drafts, watermarked like every demo, sandboxed like every site page.
   app.get('/client/preview/:which', (req, res) => {
     const id = clientSession(req);

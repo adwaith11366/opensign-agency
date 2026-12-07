@@ -151,7 +151,9 @@ function heroModule() {
     dim.className = "hero__dim";
     video.after(grain, dim);
     // The whole clip is fetched first, so scrubbing never waits for the network.
-    fetch(FX.video.src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { video.src = URL.createObjectURL(b); }).catch(() => { video.remove(); video = null; });
+    // Upright phones get the upright clip when there is one: a wide clip cropped to a tall screen is blurry.
+    const tall = window.innerHeight > window.innerWidth;
+    fetch((tall && FX.video.srcMobile) || FX.video.src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { video.src = URL.createObjectURL(b); }).catch(() => { video.remove(); video = null; });
     video.addEventListener("loadeddata", () => {
       videoOk = true;
       // Some phones show a video only after it has played once.
@@ -167,7 +169,9 @@ function heroModule() {
     const want = Math.min(video.duration - 0.05, p * video.duration);
     if (!video.seeking && Math.abs(want - lastSeek) > 1 / 48) { video.currentTime = want; lastSeek = want; }
     // A slow push-in on top of the clip's own movement.
-    video.style.transform = `scale(${(1.02 + ease(p) * (FX.video.push ?? 0.12)).toFixed(4)})`;
+    // Less push-in on upright phones, where the clip is already enlarged to fill the height.
+    const push = window.innerHeight > window.innerWidth && !FX.video.srcMobile ? 0.04 : FX.video.push ?? 0.12;
+    video.style.transform = `scale(${(1.02 + ease(p) * push).toFixed(4)})`;
   }
 
   // Runs only while something moves: the scroll is being caught up, or the photo scene is on screen.
@@ -525,6 +529,9 @@ function accordionModule() {
       p.addEventListener("mouseenter", () => activate(p));
       p.addEventListener("click", () => activate(p));
     });
+    // On phones each card's photo settles in as it scrolls into view.
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); } }), { threshold: 0.3 });
+    panels.forEach((p) => io.observe(p));
   });
 }
 
@@ -539,11 +546,32 @@ function trailModule() {
   const GAP = 90; // px the mouse must travel before the next image
 
   area.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch") return;
     const r = area.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     if (Math.hypot(x - lastX, y - lastY) < GAP) return;
-    lastX = x; lastY = y; n++;
+    lastX = x; lastY = y;
+    spawn(x, y);
+  });
 
+  // Phones have no cursor: while the section is on screen, photos pop up on their own (a tap adds one too).
+  if (matchMedia("(pointer: coarse)").matches) {
+    let timer = null;
+    const auto = () => {
+      const r = area.getBoundingClientRect();
+      spawn(r.width * (0.18 + Math.random() * 0.64), r.height * (0.2 + Math.random() * 0.6));
+    };
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && !timer) { auto(); timer = setInterval(auto, 700); }
+      else if (!e.isIntersecting && timer) { clearInterval(timer); timer = null; }
+    }, { threshold: 0.25 }).observe(area);
+    area.addEventListener("pointerdown", (e) => { const r = area.getBoundingClientRect(); spawn(e.clientX - r.left, e.clientY - r.top); });
+    const head = area.querySelector("h2");
+    if (head && /cursor|mouse|kursor|pele|курсор|мыш/i.test(head.textContent)) head.textContent = "A closer look.";
+  }
+
+  function spawn(x, y) {
+    n++;
     const img = document.createElement("div");
     img.className = "trail__img";
     img.style.left = x + "px";
@@ -559,7 +587,7 @@ function trailModule() {
     }
     area.appendChild(img);
     img.addEventListener("animationend", () => img.remove());
-  });
+  }
 }
 
 /* ==========================================================

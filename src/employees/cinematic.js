@@ -127,7 +127,7 @@ export function renderCinematic(spec) {
     light: brand.light,
     grade: brand.grade || null,
     // The video plays instead of the photo scene; the photo (or the video's first frame) shows while it loads.
-    video: spec.video?.src ? { src: spec.video.src, focus: spec.video.focus || [0.5, 0.5], push: 0.12 } : null,
+    video: spec.video?.src ? { src: spec.video.src, srcMobile: spec.video.mobile || null, focus: spec.video.focus || [0.5, 0.5], push: 0.12 } : null,
   };
   const sections = [];
   const shown = (k) => (spec.layout?.order || DEFAULT_ORDER).includes(k) && !(spec.layout?.hidden || []).includes(k);
@@ -194,7 +194,7 @@ export function renderCinematic(spec) {
     ${spec.menuSample ? `<p class="sample-note">Sample ${esc(L.menu)}: examples of what a ${esc(String(b.category || 'business').replace(/_/g, ' '))} like this offers, to be replaced with the real one.</p>` : ''}
     <div class="tabs" role="tablist" id="menuTabs"></div>
     <div class="fullmenu__list" id="menuList"></div>
-    <p class="fullmenu__note">${esc(c.menuNote || 'V vegetarian · VG vegan · GF gluten free')}</p>
+    ${c.menuNote || prof.guests ? `<p class="fullmenu__note">${esc(c.menuNote || 'V vegetarian · VG vegan · GF gluten free')}</p>` : ''}
   </section>`,
     trail: `<section class="trail section" id="trail">
     <div class="trail__inner">
@@ -267,7 +267,7 @@ export function renderCinematic(spec) {
   <style>:root{${vars}}</style>
 </head>
 <body>
-  ${spec.demo ? `<div class="concept" role="note">Concept site prepared for ${esc(b.name)} by OpenSign AI, not affiliated. ${prof.takesBookings ? 'Bookings here are not sent.' : ''}</div>` : ''}
+  ${spec.demo ? `<div class="concept" role="note"><span class="concept__long">Concept site prepared for ${esc(b.name)} by OpenSign AI, not affiliated. ${prof.takesBookings ? 'Bookings here are not sent.' : ''}</span><span class="concept__short">Concept by OpenSign AI · not affiliated</span></div>` : ''}
   <div class="loader" id="loader"><div class="loader__brand">${esc(b.shortName || b.name)}</div><div class="loader__count" id="loaderCount">0</div><div class="loader__line"><span id="loaderLine"></span></div></div>
   <div class="cursor" aria-hidden="true"><div class="cursor__dot"></div><div class="cursor__ring"><span class="cursor__label"></span></div></div>
 
