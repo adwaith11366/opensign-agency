@@ -1,4 +1,4 @@
-// Client logins: the Boss gives a client their own username and password for one workspace. Signed in,
+// Client logins: the Boss gives a client their own login (their email and a password) for one workspace. Signed in,
 // the client sees only that project (where it is, what the team is doing, the drafts) and can send
 // suggestions, change requests and questions, or approve the draft. Nothing else in the agency is visible.
 
@@ -19,33 +19,61 @@ const ABC = 'abcdefghjkmnpqrstuvwxyzACDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newPassword = () => Array.from({ length: 12 }, () => ABC[randomInt(ABC.length)]).join('');
 const slugName = (s) => String(s || 'client').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 14) || 'client';
 
+const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;
+const normEmail = (e) => String(e || '').trim().toLowerCase();
+const firstEmail = (s) => normEmail(String(s || '').split(/[;,\s]/).find((x) => EMAIL.test(x)) || '');
+
 const account = (workspaceId) => db.prepare('SELECT * FROM client_accounts WHERE workspace_id = ?').get(workspaceId) ?? null;
 
 /** What the Boss sees about a client's login (never the password). */
 export function clientLoginInfo(workspaceId) {
   const a = account(workspaceId);
-  return a ? { username: a.username, created_at: a.created_at, last_login: a.last_login, on: !a.disabled } : null;
+  return a ? { email: a.email || '', username: a.username, created_at: a.created_at, last_login: a.last_login, on: !a.disabled } : null;
+}
+
+/** The email a client signs in with: checked, and not used by another client's login. */
+function loginEmail(workspaceId, email) {
+  const e = normEmail(email);
+  if (!e) throw new ClientError('Write the email the client will sign in with.');
+  if (!EMAIL.test(e) || e.length > 120) throw new ClientError('That email address does not look right.');
+  const other = db.prepare('SELECT workspace_id FROM client_accounts WHERE email = ? AND workspace_id != ?').get(e, workspaceId);
+  if (other) throw new ClientError('Another client already signs in with this email.');
+  return e;
+}
+
+/** The email to suggest for a new login: the business's own, from its details or the map. */
+export function suggestedLoginEmail(workspaceId) {
+  const w = getWorkspace(workspaceId);
+  return w ? firstEmail(w.details?.contact?.email) || firstEmail(w.lead.email) : '';
+}
+
+/** The Boss changes the email a client signs in with (the password stays). */
+export function setClientEmail(workspaceId, email) {
+  if (!account(workspaceId)) throw new ClientError('This client has no login yet.');
+  db.prepare('UPDATE client_accounts SET email = ? WHERE workspace_id = ?').run(loginEmail(workspaceId, email), workspaceId);
+  return clientLoginInfo(workspaceId);
 }
 
 /**
  * Makes the client's login, or gives it a new password. The password is returned once, for the Boss
  * to pass on; only its hash is kept.
  */
-export function createClientLogin(workspaceId) {
+export function createClientLogin(workspaceId, email) {
   const w = getWorkspace(workspaceId);
   if (!w) throw new ClientError('Workspace not found.');
+  const a = account(workspaceId);
+  const mail = loginEmail(workspaceId, email || a?.email || suggestedLoginEmail(workspaceId));
   const password = newPassword();
   const salt = randomBytes(16).toString('hex');
-  const a = account(workspaceId);
   if (a) {
-    db.prepare('UPDATE client_accounts SET pass_hash = ?, pass_salt = ?, disabled = 0 WHERE id = ?').run(hash(password, salt), salt, a.id);
-    return { username: a.username, password };
+    db.prepare('UPDATE client_accounts SET pass_hash = ?, pass_salt = ?, email = ?, disabled = 0 WHERE id = ?').run(hash(password, salt), salt, mail, a.id);
+    return { email: mail, username: a.username, password };
   }
   const base = slugName(w.lead.name);
   let username = base;
   for (let i = 2; db.prepare('SELECT 1 FROM client_accounts WHERE username = ?').get(username); i++) username = `${base}${i}`;
-  db.prepare('INSERT INTO client_accounts(workspace_id, username, pass_hash, pass_salt, disabled, created_at) VALUES(?,?,?,?,0,?)').run(workspaceId, username, hash(password, salt), salt, nowIso());
-  return { username, password };
+  db.prepare('INSERT INTO client_accounts(workspace_id, username, email, pass_hash, pass_salt, disabled, created_at) VALUES(?,?,?,?,?,0,?)').run(workspaceId, username, mail, hash(password, salt), salt, nowIso());
+  return { email: mail, username, password };
 }
 
 export function setClientLogin(workspaceId, on) {
@@ -54,9 +82,10 @@ export function setClientLogin(workspaceId, on) {
   return clientLoginInfo(workspaceId);
 }
 
-/** The account for this username and password, or null. Always does the same work, so timing reveals nothing. */
-export function checkClient(username, password) {
-  const a = db.prepare('SELECT * FROM client_accounts WHERE username = ?').get(String(username || '').trim().toLowerCase());
+/** The account for this email (or older username) and password, or null. Always does the same work, so timing reveals nothing. */
+export function checkClient(login, password) {
+  const who = normEmail(login);
+  const a = who.includes('@') ? db.prepare('SELECT * FROM client_accounts WHERE email = ?').get(who) : db.prepare('SELECT * FROM client_accounts WHERE username = ?').get(who);
   const salt = a?.pass_salt || 'no-such-client-salt';
   const got = Buffer.from(hash(password, salt), 'hex');
   const want = Buffer.from(a?.pass_hash || '0'.repeat(64), 'hex');
@@ -69,7 +98,7 @@ export function checkClient(username, password) {
 /** The signed-in client's account, if it is still on. */
 export function activeClient(accountId) {
   const a = db.prepare('SELECT * FROM client_accounts WHERE id = ?').get(accountId);
-  return a && !a.disabled ? { id: a.id, workspaceId: a.workspace_id, username: a.username } : null;
+  return a && !a.disabled ? { id: a.id, workspaceId: a.workspace_id, username: a.username, email: a.email || '' } : null;
 }
 
 // What each stage means, in the client's words.
@@ -93,6 +122,7 @@ export function clientProject(accountId) {
   return {
     business: w.lead.name,
     username: me.username,
+    signedInAs: me.email || me.username,
     status: w.status,
     stages: STAGES,
     now: STAGE_TEXT[w.status] || '',
@@ -153,11 +183,12 @@ function contactOf(w) {
   let biz = {};
   try { biz = JSON.parse(getOutput(w.site_output_id)?.body || '{}').business || {}; } catch { /* no site yet */ }
   const mine = w.details.contact || {};
+  const off = new Set(mine.hidden || []);
   const L = w.lead;
   const hoursText = mine.hours || biz.hoursText || L.hours || '';
   const week = parseHours(hoursText);
   const known = Boolean(week);
-  return {
+  const shown = {
     email: mine.email || biz.email || '',
     phone: mine.phone || biz.phone || String(L.phone || '').split(/[;,]/)[0].trim(),
     address: mine.address || biz.address || L.address || '',
@@ -166,23 +197,47 @@ function contactOf(w) {
     facebook: mine.facebook || L.facebook || '',
     tiktok: mine.tiktok || '',
     whatsapp: mine.whatsapp || '',
+  };
+  // A detail the client removed shows as empty: it is not on their site.
+  for (const k of off) if (k in shown) shown[k] = '';
+  return {
+    ...shown,
     // Day by day, Monday first: [open, close], or null when closed; unknown days are left empty.
     hours: Object.fromEntries(DAY.map((d, i) => [d, known ? (week[(i + 1) % 7][0] || null) : undefined])),
     hoursKnown: known,
+    showHours: !off.has('hours'),
+    removed: [...off].filter((k) => k !== 'hours'),
   };
 }
 
-/** The client corrects their contact details; the pages already made show them at once. */
+/**
+ * The client corrects, adds or removes their contact details; the pages already made show it at once.
+ * An emptied box takes that detail off the site (even one we found on the map); showHours: false hides the hours.
+ */
 export function clientUpdateDetails(accountId, body = {}) {
   const me = activeClient(accountId);
   if (!me) throw new ClientError('Please sign in again.');
   const w = getWorkspace(me.workspaceId);
   const before = w.details.contact || {};
+  const now = contactOf(w);
+  const off = new Set(before.hidden || []);
+  const given = {};
+  for (const k of Object.keys(LABEL)) {
+    if (k === 'hours' || !(k in body)) continue;
+    const v = String(body[k] ?? '').trim();
+    if (v) { given[k] = v; off.delete(k); } else if (now[k] || before[k]) { given[k] = ''; off.add(k); }
+  }
+  if ('hours' in body) given.hours = body.hours;
+  if (body.showHours === false) off.add('hours');
+  else if (body.showHours === true) off.delete('hours');
   let next;
-  try { next = saveDetails(w.lead_id, { ...getDetails(w.lead_id), contact: { ...before, ...body } }).contact; } catch (e) { throw new ClientError(e.message); }
-  const changed = Object.keys(LABEL).filter((k) => (before[k] || '') !== (next[k] || ''));
-  if (!changed.length) return clientProject(accountId);
+  try { next = saveDetails(w.lead_id, { ...getDetails(w.lead_id), contact: { ...before, ...given, hidden: [...off] } }).contact; } catch (e) { throw new ClientError(e.message); }
+  const was = new Set(before.hidden || []), is = new Set(next.hidden || []);
+  const removed = [...is].filter((k) => !was.has(k));
+  const changed = Object.keys(LABEL).filter((k) => !removed.includes(k) && ((before[k] || '') !== (next[k] || '') || (was.has(k) && !is.has(k))));
+  if (!changed.length && !removed.length) return clientProject(accountId);
   const shown = refreshContact(w.id);
-  say(w.id, 'Client', `Updated their details: ${changed.map((k) => LABEL[k]).join(', ')}.${shown ? ' Their pages show the new details.' : ''}`, 'client');
+  const said = [changed.length ? `updated ${changed.map((k) => LABEL[k]).join(', ')}` : '', removed.length ? `removed ${removed.map((k) => LABEL[k]).join(', ')} from their site` : ''].filter(Boolean).join('; ');
+  say(w.id, 'Client', `Changed their details: ${said}.${shown ? ' Their pages show it now.' : ''}`, 'client');
   return clientProject(accountId);
 }

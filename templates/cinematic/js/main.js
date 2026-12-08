@@ -402,6 +402,43 @@ function navModule() {
   const set = () => nav.classList.toggle("is-scrolled", window.scrollY > 40);
   window.addEventListener("scroll", set, { passive: true });
   set();
+  phoneMenu(nav);
+}
+
+/* Phones: the section links hide behind a menu button that opens a full-screen menu;
+   its links come in one after another, and a tap on any of them glides to the section. */
+function phoneMenu(nav) {
+  const links = nav.querySelector(".nav__links");
+  if (!links || !links.children.length || nav.querySelector(".nav__toggle")) return;
+  const btn = document.createElement("button");
+  btn.className = "nav__toggle";
+  btn.type = "button";
+  btn.setAttribute("aria-label", "Menu");
+  btn.setAttribute("aria-expanded", "false");
+  btn.innerHTML = "<span></span><span></span>";
+  const sheet = document.createElement("div");
+  sheet.className = "nav__sheet";
+  sheet.setAttribute("aria-hidden", "true");
+  [...links.querySelectorAll("a")].forEach((a, i) => {
+    const l = document.createElement("a");
+    l.href = a.getAttribute("href");
+    l.textContent = a.textContent;
+    l.style.setProperty("--i", i);
+    sheet.appendChild(l);
+  });
+  const cta = nav.querySelector(".btn");
+  if (cta) { const c = cta.cloneNode(true); c.classList.add("nav__sheet-cta"); c.style.setProperty("--i", links.children.length); sheet.appendChild(c); }
+  nav.appendChild(btn);
+  document.body.appendChild(sheet);
+  const open = (on) => {
+    document.body.classList.toggle("menu-open", on);
+    btn.setAttribute("aria-expanded", String(on));
+    sheet.setAttribute("aria-hidden", String(!on));
+  };
+  btn.addEventListener("click", () => open(!document.body.classList.contains("menu-open")));
+  sheet.addEventListener("click", (e) => { if (e.target.closest("a")) open(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
+  matchMedia("(min-width: 761px)").addEventListener("change", (e) => e.matches && open(false));
 }
 
 /* ==========================================================

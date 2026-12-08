@@ -405,16 +405,22 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
       const clientBox = async (fresh = null) => {
         const box = document.getElementById('ws-client');
         if (!box) return;
-        const info = await api(`/api/workspaces/${id}/client-login`).catch(() => null);
+        const got = await api(`/api/workspaces/${id}/client-login`).catch(() => null);
+        const info = got?.login || null;
         const portal = `${location.origin}/client`;
+        const emailNow = info?.email || got?.suggestedEmail || '';
         box.className = 'small';
-        box.innerHTML = `${fresh ? `<div class="notice">Give these to ${esc(L.name)}. The password is shown only now.<br>Address: <b>${esc(portal)}</b><br>Username: <b>${esc(fresh.username)}</b><br>Password: <b>${esc(fresh.password)}</b><br><button class="btn small" data-c="copy" style="margin-top:6px">Copy all three</button></div>` : ''}
-          ${info ? `<p>Username <b>${esc(info.username)}</b> · ${info.on ? 'on' : '<b>turned off</b>'} · ${info.last_login ? `last signed in ${fmt(info.last_login)}` : 'not signed in yet'}</p>` : '<p class="muted">They can sign in at /client to follow the work, open the drafts, and send suggestions or approve. They see this project only.</p>'}
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-c="make">${info ? 'New password' : 'Create client login'}</button>${info ? `<button class="btn small" data-c="toggle">${info.on ? 'Turn off' : 'Turn on'}</button>` : ''}</div>`;
+        box.innerHTML = `${fresh ? `<div class="notice">Give these to ${esc(L.name)}. The password is shown only now.<br>Address: <b>${esc(portal)}</b><br>Email: <b>${esc(fresh.email)}</b><br>Password: <b>${esc(fresh.password)}</b><br><button class="btn small" data-c="copy" style="margin-top:6px">Copy all three</button></div>` : ''}
+          ${info ? `<p>Signs in with <b>${esc(info.email || info.username)}</b> · ${info.on ? 'on' : '<b>turned off</b>'} · ${info.last_login ? `last signed in ${fmt(info.last_login)}` : 'not signed in yet'}</p>` : '<p class="muted">They sign in at /client with their email and a password from you. They see this project only: the work, the drafts, their contact details and this conversation.</p>'}
+          <label for="ws-cl-email" style="display:block;margin:6px 0 4px;font-weight:600">Client's email for signing in</label>
+          <input id="ws-cl-email" type="email" value="${esc(emailNow)}" placeholder="owner@business.lv" style="width:100%;max-width:340px;font:inherit;padding:7px;border:1px solid #cfd6e0;border-radius:8px;margin-bottom:8px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-c="make">${info ? 'New password' : 'Create client login'}</button>${info ? `<button class="btn small" data-c="email">Save email</button><button class="btn small" data-c="toggle">${info.on ? 'Turn off' : 'Turn on'}</button>` : ''}</div>`;
         const c = (n, fn) => box.querySelectorAll(`[data-c="${n}"]`).forEach((b) => (b.onclick = fn));
-        c('make', async () => { if (info && !confirm('Make a new password? The old one stops working.')) return; try { clientBox(await post(`/api/workspaces/${id}/client-login`)); } catch (err) { toast(err.message); } });
+        const typed = () => document.getElementById('ws-cl-email').value.trim();
+        c('make', async () => { if (info && !confirm('Make a new password? The old one stops working.')) return; try { clientBox(await post(`/api/workspaces/${id}/client-login`, { email: typed() })); } catch (err) { toast(err.message); } });
+        c('email', async () => { try { await api(`/api/workspaces/${id}/client-login`, { method: 'PUT', body: { email: typed() } }); toast('Email saved'); clientBox(); } catch (err) { toast(err.message); } });
         c('toggle', async () => { try { await api(`/api/workspaces/${id}/client-login`, { method: 'PUT', body: { on: !info.on } }); clientBox(); } catch (err) { toast(err.message); } });
-        c('copy', async () => { await navigator.clipboard.writeText(`Your project at OpenSign AI\n${portal}\nUsername: ${fresh.username}\nPassword: ${fresh.password}`).catch(() => {}); toast('Copied'); });
+        c('copy', async () => { await navigator.clipboard.writeText(`Your project at OpenSign AI\n${portal}\nEmail: ${fresh.email}\nPassword: ${fresh.password}`).catch(() => {}); toast('Copied'); });
       };
       clientBox();
       document.getElementById('ws-up').onsubmit = async (e) => {

@@ -55,24 +55,38 @@ export function cleanContact(c = {}) {
     if (!parseHours(c.hours)) throw new Error('Opening hours could not be read.');
     out.hours = s(c.hours, 200);
   }
+  // Details the client took off their site: none of them is shown, not even what the map says.
+  const hidden = [...new Set((Array.isArray(c.hidden) ? c.hidden : []).filter((k) => CONTACT_KEYS.includes(k)))];
+  if (hidden.length) out.hidden = hidden;
   return out;
 }
+export const CONTACT_KEYS = ['phone', 'email', 'address', 'website', 'instagram', 'facebook', 'tiktok', 'whatsapp', 'hours'];
 
 /** Puts the client's own contact details into a site's spec (phone, email, address, hours, links). */
 export function applyContact(spec, lead, contact = {}) {
   if (!contact || !Object.keys(contact).length) return spec;
-  const who = { ...lead, ...Object.fromEntries(['address', 'phone', 'email', 'instagram', 'facebook'].filter((k) => contact[k]).map((k) => [k, contact[k]])) };
+  const off = new Set(contact.hidden || []);
+  const c = Object.fromEntries(Object.entries(contact).filter(([k]) => !off.has(k)));
+  const who = { ...lead, ...Object.fromEntries(['address', 'phone', 'email', 'instagram', 'facebook'].filter((k) => c[k]).map((k) => [k, c[k]])) };
+  for (const k of ['instagram', 'facebook', 'address']) if (off.has(k)) who[k] = '';
   const b = { ...spec.business };
-  if (contact.phone) b.phone = contact.phone;
-  if (contact.email) b.email = contact.email;
-  if (contact.address) { b.address = contact.address; b.mapsUrl = MAPS(who); }
-  if (contact.hours) { b.hours = templateHours(parseHours(contact.hours)); b.hoursText = contact.hours; }
-  if (contact.instagram) b.handle = `@${String(contact.instagram).replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/[@/]/g, '')}`;
+  if (c.phone) b.phone = c.phone;
+  if (c.email) b.email = c.email;
+  if (c.address) { b.address = c.address; b.mapsUrl = MAPS(who); }
+  if (c.hours) { b.hours = templateHours(parseHours(c.hours)); b.hoursText = c.hours; }
+  if (c.instagram) b.handle = `@${String(c.instagram).replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/[@/]/g, '')}`;
+  // Taken off by the client: gone from the page, the buttons and the chatbot's facts.
+  if (off.has('phone')) b.phone = '';
+  if (off.has('email')) b.email = '';
+  if (off.has('address')) { b.address = ''; b.noAddress = true; b.mapsUrl = MAPS(who); } else delete b.noAddress;
+  if (off.has('hours')) { b.hours = null; b.hoursText = ''; }
+  if (off.has('instagram')) b.handle = '';
+  if (off.has('website')) b.website = '';
   const links = socials(who);
-  if (contact.tiktok) links.splice(-1, 0, { id: 'tiktok', label: 'TikTok', url: /^https:/.test(contact.tiktok) ? contact.tiktok : `https://www.tiktok.com/@${contact.tiktok.replace(/^@/, '')}` });
-  if (contact.whatsapp) links.splice(-1, 0, { id: 'whatsapp', label: 'WhatsApp', url: `https://wa.me/${contact.whatsapp.replace(/\D/g, '')}` });
+  if (c.tiktok) links.splice(-1, 0, { id: 'tiktok', label: 'TikTok', url: /^https:/.test(c.tiktok) ? c.tiktok : `https://www.tiktok.com/@${c.tiktok.replace(/^@/, '')}` });
+  if (c.whatsapp) links.splice(-1, 0, { id: 'whatsapp', label: 'WhatsApp', url: `https://wa.me/${c.whatsapp.replace(/\D/g, '')}` });
   b.socials = links;
-  if (contact.website) b.website = contact.website;
+  if (c.website) b.website = c.website;
   return { ...spec, business: b };
 }
 

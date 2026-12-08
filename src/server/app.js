@@ -1,7 +1,7 @@
 // HTTP server: Boss Command Center (login, API, dashboard), client demo sites and their public endpoints.
 import express from 'express';
 import { existsSync, readFileSync } from 'node:fs';
-import { demoGuard } from '../employees/watermark.js';
+import { demoGuard, withoutOldGuard } from '../employees/watermark.js';
 import { join, resolve } from 'node:path';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
@@ -23,7 +23,7 @@ import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
-import { ClientError, checkClient, clientApprove, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, setClientLogin } from '../workflow/clients.js';
+import { ClientError, checkClient, clientApprove, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -104,10 +104,10 @@ export function createApp() {
     res.type(m.mime).send(Buffer.from(m.data, 'base64'));
   });
 
-  // A demo page with the agency's watermark added if it has none yet; false for any other page.
+  // A demo page with the agency's corner watermark added if it has none yet (an older full-page one is swapped); false for any other page.
   function sendDemo(file, req, res) {
     if (!existsSync(file)) return false;
-    const html = readFileSync(file, 'utf8');
+    const html = withoutOldGuard(readFileSync(file, 'utf8'));
     if (!/name="robots" content="noindex/.test(html) || html.includes('class="os-wm"')) return false;
     const business = (/<title>([^<·]*)/.exec(html)?.[1] || '').trim().replace(/&amp;/g, '&');
     const guard = demoGuard({ host: req.hostname, business });
@@ -173,10 +173,10 @@ export function createApp() {
   app.get('/client', (req, res) => res.sendFile(join(PUBLIC_DIR, clientSession(req) ? 'client.html' : 'client-login.html')));
   app.post('/api/client/login', (req, res) => {
     if (!loginAllowed(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes.' });
-    const a = checkClient(String(req.body?.username || ''), String(req.body?.password || ''));
+    const a = checkClient(String(req.body?.email || req.body?.username || ''), String(req.body?.password || ''));
     if (!a) {
       loginFailed(req.ip);
-      return res.status(401).json({ error: 'Wrong username or password' });
+      return res.status(401).json({ error: 'Wrong email or password' });
     }
     issueClientCookie(res, a.id, req.secure);
     res.json({ ok: true });
@@ -373,9 +373,13 @@ export function createApp() {
     res.json(w);
   }));
   app.put('/api/workspaces/:id', wrap((req, res) => res.json(updateWorkspace(Number(req.params.id), req.body || {}))));
-  app.get('/api/workspaces/:id/client-login', wrap((req, res) => res.json(clientLoginInfo(Number(req.params.id)))));
-  app.post('/api/workspaces/:id/client-login', wrap((req, res) => res.json(createClientLogin(Number(req.params.id)))));
-  app.put('/api/workspaces/:id/client-login', wrap((req, res) => res.json(setClientLogin(Number(req.params.id), Boolean(req.body?.on)))));
+  app.get('/api/workspaces/:id/client-login', wrap((req, res) => res.json({ login: clientLoginInfo(Number(req.params.id)), suggestedEmail: suggestedLoginEmail(Number(req.params.id)) })));
+  app.post('/api/workspaces/:id/client-login', wrap((req, res) => res.json(createClientLogin(Number(req.params.id), req.body?.email))));
+  app.put('/api/workspaces/:id/client-login', wrap((req, res) => {
+    const id = Number(req.params.id);
+    if (typeof req.body?.email === 'string') return res.json(setClientEmail(id, req.body.email));
+    res.json(setClientLogin(id, Boolean(req.body?.on)));
+  }));
   app.post('/api/workspaces/:id/message', wrap((req, res) => {
     const text = String(req.body?.text || '').trim();
     if (!text) return res.status(400).json({ error: 'Write something first' });
