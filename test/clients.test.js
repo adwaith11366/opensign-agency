@@ -40,32 +40,34 @@ ws.say(wa.id, 'Arturs', 'Internal: margins look off.');
 ws.say(wa.id, 'Boss', 'Your draft is ready, have a look.', 'client');
 ws.say(wb.id, 'Boss', 'Secret note for the other client.', 'client');
 
-const login = async (username, password) => {
-  const r = await fetch(base + '/api/client/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+const login = async (email, password) => {
+  const r = await fetch(base + '/api/client/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
   return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
 };
 
 test('the Boss makes a login; the password is kept only as a hash and can be replaced or turned off', async () => {
   const first = cl.createClientLogin(wa.id);
-  assert.equal(first.username, 'kafejnicaabele');
+  assert.equal(first.email, 'a1@example.com', "the business's own email is used when none is given");
   assert.equal(first.password.length, 12);
   const row = db.prepare('SELECT * FROM client_accounts WHERE workspace_id = ?').get(wa.id);
   assert.ok(!JSON.stringify(row).includes(first.password));
-  assert.equal((await login(first.username, 'wrong-password')).status, 401);
+  assert.equal((await login(first.email, 'wrong-password')).status, 401);
+  assert.equal((await login('A1@Example.com ', first.password)).status, 200, 'the email is matched without case or spaces');
+  assert.equal((await login(first.username, first.password)).status, 200, 'older logins by username still work');
   const again = cl.createClientLogin(wa.id);
-  assert.equal(again.username, first.username);
-  assert.equal((await login(first.username, first.password)).status, 401, 'the old password stops working');
-  assert.equal((await login(again.username, again.password)).status, 200);
+  assert.equal(again.email, first.email);
+  assert.equal((await login(first.email, first.password)).status, 401, 'the old password stops working');
+  assert.equal((await login(again.email, again.password)).status, 200);
   cl.setClientLogin(wa.id, false);
-  assert.equal((await login(again.username, again.password)).status, 401);
+  assert.equal((await login(again.email, again.password)).status, 401);
   cl.setClientLogin(wa.id, true);
   assert.equal(cl.clientLoginInfo(wa.id).on, true);
 });
 
 test('a signed-in client sees their own project only, and cannot open the Boss pages', async () => {
-  const { username, password } = cl.createClientLogin(wa.id);
+  const { email, password } = cl.createClientLogin(wa.id);
   cl.createClientLogin(wb.id);
-  const { cookie } = await login(username, password);
+  const { cookie } = await login(email, password);
   const get = (p) => fetch(base + p, { headers: { cookie }, redirect: 'manual' });
   const p = await (await get('/api/client/project')).json();
   assert.equal(p.business, 'Kafejnīca Ābele');
@@ -74,7 +76,8 @@ test('a signed-in client sees their own project only, and cannot open the Boss p
   assert.ok(said.includes('Your draft is ready'));
   assert.ok(!said.includes('margins look off'), 'team notes stay inside');
   assert.ok(!said.includes('Secret note'), "another client's messages never show");
-  assert.ok(!said.includes('a1@example.com'));
+  assert.equal(p.signedInAs, 'a1@example.com', 'they see the email they sign in with');
+  assert.ok(!said.includes('b1@example.com'), "another client's email never shows");
   // Boss pages and the Boss's API refuse the client's cookie.
   for (const path of ['/api/workspaces', `/api/workspaces/${wa.id}`, '/api/leads', '/api/tasks']) assert.equal((await get(path)).status, 401, path);
   assert.equal((await get('/app')).status, 302);
@@ -114,8 +117,8 @@ test('demo pages: watermark, guards and copyright; a business name cannot break 
 });
 
 test('the client corrects their contact details; bad ones are refused, good ones reach the site', async () => {
-  const { username, password } = cl.createClientLogin(wa.id);
-  const { cookie } = await login(username, password);
+  const { email, password } = cl.createClientLogin(wa.id);
+  const { cookie } = await login(email, password);
   const post = (body) => fetch(base + '/api/client/details', { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   assert.equal((await post({ email: 'not-an-email' })).status, 400);
   assert.equal((await post({ phone: 'call me' })).status, 400);
@@ -126,7 +129,7 @@ test('the client corrects their contact details; bad ones are refused, good ones
   assert.equal(p.contact.phone, '+371 2000 1111');
   assert.deepEqual(p.contact.hours.Mo, ['08:00', '18:00']);
   assert.equal(p.contact.hours.Su, null);
-  assert.ok(p.messages.some((m) => /Updated their details: email, phone, opening hours, Instagram/.test(m.text)));
+  assert.ok(p.messages.some((m) => /Changed their details: updated email, phone, opening hours, Instagram/.test(m.text)));
   // The lead's own email (where the agency writes) is untouched.
   assert.equal(db.prepare('SELECT email FROM leads WHERE id = ?').get(a.id).email, 'a1@example.com');
   // A site built now uses them.
@@ -135,4 +138,52 @@ test('the client corrects their contact details; bad ones are refused, good ones
   assert.equal(spec.business.phone, '+371 2000 1111');
   assert.equal(spec.business.hoursText, 'Mo 08:00-18:00; Tu 08:00-18:00; Su off');
   assert.ok(spec.business.socials.some((s) => s.url === 'https://www.instagram.com/abele'));
+});
+
+test('the Boss picks the email a client signs in with; two clients cannot share one', async () => {
+  const made = cl.createClientLogin(wb.id, 'Owner@Other.lv');
+  assert.equal(made.email, 'owner@other.lv');
+  assert.throws(() => cl.setClientEmail(wb.id, 'a1@example.com'), /Another client already signs in with this email/);
+  assert.throws(() => cl.setClientEmail(wb.id, 'not an email'), /does not look right/);
+  cl.setClientEmail(wb.id, 'new@other.lv');
+  assert.equal((await login('owner@other.lv', made.password)).status, 401, 'the old email stops working');
+  assert.equal((await login('new@other.lv', made.password)).status, 200, 'the password stays');
+  assert.equal(cl.clientLoginInfo(wb.id).email, 'new@other.lv');
+});
+
+test('the client removes details from their site, and can bring them back', async () => {
+  const { email, password } = cl.createClientLogin(wa.id);
+  const { cookie } = await login(email, password);
+  const post = async (body) => (await fetch(base + '/api/client/details', { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  await post({ phone: '+371 2000 1111', address: 'Lāčplēša iela 5, Rīga', instagram: '@abele' });
+  const p = await post({ phone: '', address: '', instagram: '', showHours: false });
+  assert.equal(p.contact.phone, '');
+  assert.equal(p.contact.address, '', 'the map address does not come back either');
+  assert.deepEqual(p.contact.removed.sort(), ['address', 'instagram', 'phone']);
+  assert.equal(p.contact.showHours, false);
+  assert.ok(p.messages.some((m) => /removed phone, address, Instagram, opening hours from their site/.test(m.text)));
+  const { applyContact, getDetails } = await import('../src/employees/sitebuild.js');
+  const site = applyContact({ business: { name: 'Ābele', phone: '1', address: 'Riga', hours: { 1: null }, handle: '@x', socials: [] } }, { ...a, instagram: 'abele' }, getDetails(a.id).contact);
+  assert.equal(site.business.phone, '');
+  assert.equal(site.business.address, '');
+  assert.equal(site.business.noAddress, true);
+  assert.equal(site.business.hours, null);
+  assert.ok(!site.business.socials.some((s) => s.id === 'instagram'));
+  const back = await post({ phone: '+371 2000 2222', showHours: true });
+  assert.equal(back.contact.phone, '+371 2000 2222');
+  assert.ok(!back.contact.removed.includes('phone'));
+  assert.equal(back.contact.showHours, true);
+});
+
+test('the watermark is one corner badge, and older full-page ones are swapped for it', async () => {
+  const g = demoGuard({ host: 'agency.example', business: 'Ābele' });
+  assert.match(g, /<div class="os-wm" aria-hidden="true">© OpenSign AI · openstudio\.riga@gmail\.com<\/div>/);
+  assert.match(g, /\.os-wm\{position:fixed;left:12px;bottom:12px/);
+  assert.doesNotMatch(g, /background-repeat:repeat|inset:0/, 'nothing covers the whole page');
+  const { withoutOldGuard } = await import('../src/employees/watermark.js');
+  const old = '<html><head><meta name="robots" content="noindex"></head><body><h1>x</h1>\n<!-- This concept for X -->\n<style>.os-wm{inset:0;background-repeat:repeat}</style>\n<div class="os-wm" aria-hidden="true"></div><div class="os-wm-note" aria-hidden="true">n</div>\n<script>var a=1;</script></body></html>';
+  const clean = withoutOldGuard(old);
+  assert.doesNotMatch(clean, /os-wm|This concept/);
+  assert.match(clean, /<h1>x<\/h1>/);
+  assert.equal(withoutOldGuard(g), g, 'the new guard is left alone');
 });

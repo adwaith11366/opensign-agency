@@ -27,12 +27,19 @@
   .hrow { display: grid; grid-template-columns: 96px 70px 1fr auto 1fr; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
   .hrow input[type=time] { font: inherit; padding: 6px; border: 1px solid #cfd6e0; border-radius: 8px; min-width: 0; }
   .hrow input[type=time]:disabled { opacity: .4; }
-  @media (max-width: 760px) { .g2 { grid-template-columns: 1fr; } .hrow { grid-template-columns: 1fr 1fr; } .hrow label { justify-self: end; } .hrow span { display: none; } }
+  .field-x { display: flex; gap: 6px; align-items: center; }
+  .field-x input { flex: 1; min-width: 0; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; }
+  .field-x button { border: 1px solid #cfd6e0; background: #fff; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #b42318; white-space: nowrap; }
+  .field-x button:disabled { color: #9aa3ad; cursor: default; }
+  .off-note { font-size: 12px; color: #7a5600; margin-top: 3px; }
+  .show-hours { display: flex; gap: 8px; align-items: center; font-weight: 400; margin-top: 12px; }
+  .hours.is-off { opacity: .45; pointer-events: none; }
+  @media (max-width: 760px) { .g2 { grid-template-columns: 1fr; } .hrow { grid-template-columns: 1fr 1fr; } .hrow label { justify-self: end; } .hrow span { display: none; } .cl { padding: 14px 12px 50px; } .panel { padding: 14px; } .steps span { font-size: 12px; } }
 </style>
 </head>
 <body>
 <div class="cl">
-  <div class="cl-top"><img src="/assets/logo.webp" alt="OpenSign AI"><button class="btn" id="out">Sign out</button></div>
+  <div class="cl-top"><img src="/assets/logo.webp" alt="OpenSign AI"><div style="display:flex;gap:10px;align-items:center"><span class="small muted" id="who"></span><button class="btn" id="out">Sign out</button></div></div>
   <div id="view" class="muted">Loading your project…</div>
 </div>
 <script>
@@ -67,13 +74,14 @@ function draw(p) {
         ${p.plan ? `<div class="panel"><h3>The plan</h3><p>${esc(p.plan.summary)}</p><p class="small"><b>Sections:</b> ${esc(p.plan.sections.join(' · '))}</p>
           ${p.plan.questions.length ? `<div class="notice small"><b>We would like to know:</b><br>${p.plan.questions.map(esc).join('<br>')}</div>` : ''}</div>` : ''}
         <div class="panel"><h3>Your details</h3>
-          <p class="small muted" style="margin-top:0">What your site shows. Change anything that is wrong or missing and save: your pages show it straight away.</p>
+          <p class="small muted" style="margin-top:0">What your site shows. Add what is missing, change what is wrong, or remove what you do not want shown, then save: your pages show it straight away.</p>
           <form id="det">
             <div class="grid g2" style="gap:0 12px">
-              ${[['phone', 'Phone', 'tel', '+371 2000 0000'], ['email', 'Email on the site', 'email', 'hello@yourcafe.lv'], ['address', 'Address', 'text', 'Street 1, Riga'], ['website', 'Website', 'url', 'https://'], ['instagram', 'Instagram', 'text', '@yourcafe'], ['facebook', 'Facebook', 'text', 'page name or link'], ['tiktok', 'TikTok', 'text', '@yourcafe'], ['whatsapp', 'WhatsApp', 'tel', '+371 2000 0000']].map(([k, label, type, ph]) => `<div><label for="d-${k}">${label}</label><input id="d-${k}" name="${k}" type="${type}" value="${esc(p.contact[k])}" placeholder="${esc(ph)}" style="width:100%;font:inherit;padding:8px;border:1px solid #cfd6e0;border-radius:8px"></div>`).join('')}
+              ${[['phone', 'Phone', 'tel', '+371 2000 0000'], ['email', 'Email on the site', 'email', 'hello@yourcafe.lv'], ['address', 'Address', 'text', 'Street 1, Riga'], ['website', 'Website', 'url', 'https://'], ['instagram', 'Instagram', 'text', '@yourcafe'], ['facebook', 'Facebook', 'text', 'page name or link'], ['tiktok', 'TikTok', 'text', '@yourcafe'], ['whatsapp', 'WhatsApp', 'tel', '+371 2000 0000']].map(([k, label, type, ph]) => { const off = p.contact.removed.includes(k); return `<div><label for="d-${k}">${label}</label><div class="field-x"><input id="d-${k}" name="${k}" type="${type}" value="${esc(p.contact[k])}" placeholder="${esc(off ? 'Not shown on your site' : ph)}"><button type="button" data-clear="${k}" title="Remove from my site" ${p.contact[k] ? '' : 'disabled'}>Remove</button></div>${off ? '<div class="off-note">Removed from your site. Type it again to show it.</div>' : ''}</div>`; }).join('')}
             </div>
             <label style="margin-top:12px">Opening hours ${p.contact.hoursKnown ? '' : '<span class="small muted">(we could not find them: please fill them in)</span>'}</label>
-            <div class="hours">${Object.entries(p.contact.hours).map(([d, h]) => `<div class="hrow"><b>${DAYS[d]}</b><label class="small"><input type="checkbox" data-open="${d}" ${h ? 'checked' : ''}> Open</label><input type="time" data-from="${d}" value="${esc(h?.[0] || '09:00')}" ${h ? '' : 'disabled'}><span>to</span><input type="time" data-to="${d}" value="${esc(h?.[1] || '18:00')}" ${h ? '' : 'disabled'}></div>`).join('')}</div>
+            <label class="show-hours"><input type="checkbox" id="show-hours" ${p.contact.showHours ? 'checked' : ''}> Show opening hours on my site</label>
+            <div class="hours${p.contact.showHours ? '' : ' is-off'}">${Object.entries(p.contact.hours).map(([d, h]) => `<div class="hrow"><b>${DAYS[d]}</b><label class="small"><input type="checkbox" data-open="${d}" ${h ? 'checked' : ''}> Open</label><input type="time" data-from="${d}" value="${esc(h?.[0] || '09:00')}" ${h ? '' : 'disabled'}><span>to</span><input type="time" data-to="${d}" value="${esc(h?.[1] || '18:00')}" ${h ? '' : 'disabled'}></div>`).join('')}</div>
             <button class="btn primary" style="margin-top:12px">Save my details</button> <span class="small" id="det-said"></span>
           </form>
         </div>
@@ -99,12 +107,18 @@ function draw(p) {
   };
   // Opening hours: a closed day has no times.
   document.querySelectorAll('[data-open]').forEach((c) => (c.onchange = () => { const d = c.dataset.open; document.querySelector(`[data-from="${d}"]`).disabled = !c.checked; document.querySelector(`[data-to="${d}"]`).disabled = !c.checked; }));
+  // Remove: the box is emptied; saving takes the detail off the site.
+  document.querySelectorAll('[data-clear]').forEach((b) => (b.onclick = () => { const i = document.getElementById(`d-${b.dataset.clear}`); i.value = ''; i.placeholder = 'Will be removed when you save'; b.disabled = true; }));
+  document.querySelectorAll('.field-x input').forEach((i) => (i.oninput = () => { i.nextElementSibling.disabled = !i.value.trim(); }));
+  document.getElementById('show-hours').onchange = (e) => document.querySelector('.hours').classList.toggle('is-off', !e.target.checked);
+  document.getElementById('who').textContent = p.signedInAs || '';
   document.getElementById('det').onsubmit = async (e) => {
     e.preventDefault();
     const said = document.getElementById('det-said');
     const body = Object.fromEntries(['phone', 'email', 'address', 'website', 'instagram', 'facebook', 'tiktok', 'whatsapp'].map((k) => [k, document.getElementById(`d-${k}`).value.trim()]));
+    body.showHours = document.getElementById('show-hours').checked;
     body.hours = Object.fromEntries([...document.querySelectorAll('[data-open]')].map((c) => [c.dataset.open, c.checked ? [document.querySelector(`[data-from="${c.dataset.open}"]`).value, document.querySelector(`[data-to="${c.dataset.open}"]`).value] : null]));
-    try { draw(await call('/api/client/details', body)); document.getElementById('det-said').textContent = 'Saved. Your pages show the new details.'; }
+    try { draw(await call('/api/client/details', body)); document.getElementById('det-said').textContent = 'Saved. Your pages show your details now.'; }
     catch (err) { said.style.color = '#b42318'; said.textContent = err.message; }
   };
   const ok = document.getElementById('approve');

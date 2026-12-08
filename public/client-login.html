@@ -12,9 +12,9 @@
   <form class="login" id="f">
     <img class="login-logo" src="/assets/logo.webp" alt="OpenSign AI, digital solutions agency">
     <h1>Your project</h1>
-    <p class="small muted" style="margin:4px 0 12px">Sign in with the username and password OpenSign AI gave you.</p>
-    <label for="u">Username</label>
-    <input id="u" type="text" autocomplete="username" required>
+    <p class="small muted" style="margin:4px 0 12px">Sign in with your email and the password OpenSign AI gave you.</p>
+    <label for="u">Email</label>
+    <input id="u" type="text" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
     <label for="p">Password</label>
     <input id="p" type="password" autocomplete="current-password" required>
     <button class="btn primary" style="width:100%;margin-top:18px" type="submit">Sign in</button>
@@ -29,7 +29,7 @@ document.getElementById('f').addEventListener('submit', async (e) => {
   const res = await fetch('/api/client/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: document.getElementById('u').value, password: document.getElementById('p').value }),
+    body: JSON.stringify({ email: document.getElementById('u').value, password: document.getElementById('p').value }),
   });
   if (res.ok) location.href = '/client';
   else err.textContent = (await res.json().catch(() => ({}))).error || 'Sign-in failed';

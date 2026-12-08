@@ -255,6 +255,9 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'lead_id'
 if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'project_id'").get()) db.exec('ALTER TABLE tasks ADD COLUMN project_id INTEGER');
 if (!db.prepare("SELECT 1 FROM pragma_table_info('outputs') WHERE name = 'edited_at'").get()) db.exec('ALTER TABLE outputs ADD COLUMN edited_at TEXT');
 if (!db.prepare("SELECT 1 FROM pragma_table_info('workspace_messages') WHERE name = 'audience'").get()) db.exec("ALTER TABLE workspace_messages ADD COLUMN audience TEXT NOT NULL DEFAULT 'team'");
+// Clients sign in with their email (older logins keep their username too).
+if (!db.prepare("SELECT 1 FROM pragma_table_info('client_accounts') WHERE name = 'email'").get()) db.exec('ALTER TABLE client_accounts ADD COLUMN email TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS client_accounts_email ON client_accounts(email)');
 
 export const nowIso = () => new Date().toISOString();
 

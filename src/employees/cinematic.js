@@ -307,8 +307,8 @@ export function renderCinematic(spec) {
         ${book ? `<a href="#reserve" class="btn btn--ghost">${esc(L.book)}</a>` : b.phone ? `<a href="tel:${esc(String(b.phone).replace(/[^+\d]/g, ''))}" class="btn btn--ghost">Call</a>` : ''}
       </div>
       <div class="visit__info reveal-up">
-        <h4>Address</h4>
-        <p>${esc(b.address || 'Rīga')}</p>
+        ${b.noAddress ? '' : `<h4>Address</h4>
+        <p>${esc(b.address || 'Rīga')}</p>`}
         ${b.hours ? `<h4>Hours</h4><p>${hoursLines(b.hours)}</p>` : ''}
         ${b.phone ? `<h4>Phone</h4><p><a href="tel:${esc(String(b.phone).replace(/[^+\d]/g, ''))}">${esc(b.phone)}</a></p>` : ''}
       </div>
