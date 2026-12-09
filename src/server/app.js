@@ -3,6 +3,7 @@ import express from 'express';
 import { existsSync, readFileSync } from 'node:fs';
 import { demoGuard, withoutOldGuard } from '../employees/watermark.js';
 import { FreshError, freshPreview, rewriteLedger, startFresh } from '../workflow/fresh.js';
+import { ResetError, resetPreview, resetWorkspace } from '../workflow/reset.js';
 import { join, resolve } from 'node:path';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
@@ -390,6 +391,9 @@ export function createApp() {
     res.json(w);
   }));
   app.put('/api/workspaces/:id', wrap((req, res) => res.json(updateWorkspace(Number(req.params.id), req.body || {}))));
+  // Reset a workspace after a test: see what goes, then clear it (only with the word RESET).
+  app.get('/api/workspaces/:id/reset', wrap((req, res) => { try { res.json(resetPreview(Number(req.params.id))); } catch (err) { if (err instanceof ResetError) return res.status(400).json({ error: err.message }); throw err; } }));
+  app.post('/api/workspaces/:id/reset', wrap((req, res) => { try { res.json(resetWorkspace(Number(req.params.id), { confirm: String(req.body?.confirm || '') })); } catch (err) { if (err instanceof ResetError) return res.status(400).json({ error: err.message }); throw err; } }));
   app.get('/api/workspaces/:id/client-login', wrap((req, res) => res.json({ login: clientLoginInfo(Number(req.params.id)), suggestedEmail: suggestedLoginEmail(Number(req.params.id)) })));
   // Makes the login (or a new password) and, unless told not to, emails it to the client straight away.
   app.post('/api/workspaces/:id/client-login', wrap(async (req, res) => {

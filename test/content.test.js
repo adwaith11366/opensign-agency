@@ -114,3 +114,30 @@ test('their logo replaces the name at the top of the page', async () => {
   assert.equal(now().business.logo, null);
   assert.doesNotMatch(page(), /nav__logo--img/);
 });
+
+test('after a test, the Boss resets the workspace: login, messages, photos, details and emails go; the website stays', async () => {
+  const { resetPreview, resetWorkspace } = await import('../src/workflow/reset.js');
+  await post('/api/client/texts', { name: 'Test Name', copy: { heroTitle: 'Test title' }, signatures: [] });
+  await post('/api/client/details', { phone: '+371 2999 9999' });
+  await post('/api/client/photos', { role: 'interior', dataUrl: PNG });
+  const mail = addOutput({ task_id: null, agent: 'elina', kind: 'outreach', title: 'Email', body: 'Subject: Hi\n\nHello', lead_id: lead.id, status: 'sent' });
+  db.prepare('INSERT INTO sent_messages(output_id, lead_id, to_addr, test, sent_at) VALUES(?,?,?,1,datetime())').run(mail.id, lead.id, 'owner@abele.lv');
+  const p = resetPreview(w.id);
+  assert.equal(p.login, 1);
+  assert.ok(p.messages > 3 && p.photos >= 1 && p.emails >= 1);
+  assert.deepEqual(p.details.sort(), ['contact details', 'name and words']);
+  assert.throws(() => resetWorkspace(w.id, { confirm: 'yes' }), /Type RESET/);
+  resetWorkspace(w.id, { confirm: 'RESET' });
+  const n = (sql, ...a) => db.prepare(sql).get(...a).n;
+  assert.equal(n('SELECT COUNT(*) n FROM client_accounts WHERE workspace_id = ?', w.id), 0);
+  assert.deepEqual(ws.getWorkspace(w.id).messages.map((m) => m.who), ['Mara'], 'only the note that it was reset');
+  assert.equal(n("SELECT COUNT(*) n FROM media WHERE lead_id = ? AND source = 'Uploaded by the owner in their workspace'", lead.id), 0);
+  assert.equal(n('SELECT COUNT(*) n FROM sent_messages WHERE lead_id = ?', lead.id), 0);
+  assert.equal(getOutput(mail.id), null);
+  assert.equal(n("SELECT COUNT(*) n FROM outputs WHERE id = ? AND kind = 'site'", o.id), 1, 'the website stays');
+  assert.equal(now().business.name, 'Kafejnīca Ābele');
+  assert.equal(now().copy.heroTitle, spec.copy.heroTitle);
+  assert.notEqual(now().business.phone, '+371 2999 9999');
+  assert.doesNotMatch(page(), /Test title|2999 9999/);
+  assert.equal(ws.getWorkspace(w.id).extra.welcomedAt, undefined, 'the next client login is welcomed again');
+});

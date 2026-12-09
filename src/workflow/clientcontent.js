@@ -31,7 +31,7 @@ const site = (w) => {
 };
 
 /** Puts the saved name, words, menu and photos onto the pages that exist (draft or live). */
-function refresh(workspaceId) {
+export function refresh(workspaceId) {
   const w = getWorkspace(workspaceId);
   const s = site(w);
   if (!s) return false;
