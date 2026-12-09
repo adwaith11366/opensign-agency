@@ -23,7 +23,7 @@ import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
-import { ClientError, checkClient, clientApprove, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
+import { ClientError, checkClient, clientApprove, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -374,7 +374,13 @@ export function createApp() {
   }));
   app.put('/api/workspaces/:id', wrap((req, res) => res.json(updateWorkspace(Number(req.params.id), req.body || {}))));
   app.get('/api/workspaces/:id/client-login', wrap((req, res) => res.json({ login: clientLoginInfo(Number(req.params.id)), suggestedEmail: suggestedLoginEmail(Number(req.params.id)) })));
-  app.post('/api/workspaces/:id/client-login', wrap((req, res) => res.json(createClientLogin(Number(req.params.id), req.body?.email))));
+  // Makes the login (or a new password) and, unless told not to, emails it to the client straight away.
+  app.post('/api/workspaces/:id/client-login', wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const made = createClientLogin(id, req.body?.email);
+    if (req.body?.send === false) return res.json(made);
+    try { res.json({ ...made, emailed: await emailClientLogin(id, made) }); } catch (err) { res.json({ ...made, emailError: err.message }); }
+  }));
   app.put('/api/workspaces/:id/client-login', wrap((req, res) => {
     const id = Number(req.params.id);
     if (typeof req.body?.email === 'string') return res.json(setClientEmail(id, req.body.email));

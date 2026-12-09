@@ -1,6 +1,6 @@
 // Client email: sends one approved message per Boss click, and turns replies into tasks for Janis.
 import { db, nowIso, tx } from '../db/index.js';
-import { callMailScript, mailScriptConfigured } from '../bridges/email.js';
+import { callMailScript, mailScriptConfigured, sendMail } from '../bridges/email.js';
 import { getLead, getOutput, setOutputStatus, updateLead } from '../db/records.js';
 import { createTask } from './tasks.js';
 import { dropDemos } from './websites.js';
@@ -65,6 +65,24 @@ export async function sendOutput(id) {
     updateLead(lead.id, { status: o.kind === 'demo_message' ? 'Demo sent' : lead.status === 'Approved to send' || lead.status === 'Draft ready' ? 'Contacted' : lead.status });
   });
   return { to: r.to, test: r.test };
+}
+
+/**
+ * One email straight to a client, not from the approvals queue (for example their login). Hosted, it goes
+ * through the Google script, so its test mode and daily limit apply; on a PC, through Gmail.
+ */
+export async function sendDirect({ to, subject, text }) {
+  if (!ADDRESS.test(String(to || ''))) throw new MailError('That email address does not look right.');
+  if (mailScriptConfigured()) {
+    // The script never sends one key twice; each login email gets its own.
+    const r = await callMailScript('send', { key: `9${Date.now()}`, to, subject, text });
+    return { to: r.to, test: Boolean(r.test) };
+  }
+  if (!process.env.MAIL_WEBHOOK_URL && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+    const r = await sendMail({ to, subject, text });
+    return { to: r.accepted?.[0] || to, test: false };
+  }
+  throw new MailError('Email sending is not set up.');
 }
 
 /** The new part of a reply, without the quoted history underneath. */

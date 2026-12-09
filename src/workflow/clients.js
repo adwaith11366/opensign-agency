@@ -10,6 +10,9 @@ import { getOutput } from '../db/records.js';
 import { parseHours } from '../employees/facts.js';
 import { getDetails, saveDetails } from '../employees/sitebuild.js';
 import { STAGES, getWorkspace, refreshContact, say } from './workspaces.js';
+import { baseUrl } from './packages.js';
+import { AGENCY } from '../employees/watermark.js';
+import { sendDirect } from './mailbox.js';
 
 export class ClientError extends Error {}
 
@@ -240,4 +243,36 @@ export function clientUpdateDetails(accountId, body = {}) {
   const said = [changed.length ? `updated ${changed.map((k) => LABEL[k]).join(', ')}` : '', removed.length ? `removed ${removed.map((k) => LABEL[k]).join(', ')} from their site` : ''].filter(Boolean).join('; ');
   say(w.id, 'Client', `Changed their details: ${said}.${shown ? ' Their pages show it now.' : ''}`, 'client');
   return clientProject(accountId);
+}
+
+/** The email that gives a client their login. */
+export function loginEmailText(business, { email, password }) {
+  const a = AGENCY();
+  return {
+    subject: `Your project page at ${a.name}`,
+    text: `Hello ${business},
+
+Your project with ${a.name} now has its own page. Sign in to see how the work is going, open your draft website, update your contact details and send us your suggestions.
+
+Address: ${baseUrl()}/client
+Email: ${email}
+Password: ${password}
+
+Please keep the password to yourself. If you lose it, reply to this email and we will make you a new one.
+
+${a.name}
+${a.email}`,
+  };
+}
+
+/** Emails the client their login (the password exists only now). Returns { to, test }, or throws why not. */
+export async function emailClientLogin(workspaceId, creds) {
+  const w = getWorkspace(workspaceId);
+  if (!w) throw new ClientError('Workspace not found.');
+  if (/^https?:\/\/(localhost|127\.|\[::1\])/i.test(baseUrl())) throw new ClientError('The sign-in address only works on this PC. Make the login on the hosted agency, or copy it and send it yourself.');
+  const { subject, text } = loginEmailText(w.lead.name, creds);
+  let r;
+  try { r = await sendDirect({ to: creds.email, subject, text }); } catch (e) { throw new ClientError(e.message); }
+  say(workspaceId, 'Mara', r.test ? `Emailed the client login, in test mode: it went to your inbox, not to ${creds.email}.` : `Emailed the client login to ${r.to}.`);
+  return r;
 }
