@@ -187,3 +187,46 @@ test('the watermark is one corner badge, and older full-page ones are swapped fo
   assert.match(clean, /<h1>x<\/h1>/);
   assert.equal(withoutOldGuard(g), g, 'the new guard is left alone');
 });
+
+test('a new login is emailed to the client straight away, and says so when it cannot be', async () => {
+  const { createServer } = await import('node:http');
+  const got = [];
+  const script = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => { const m = JSON.parse(body); got.push(m); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, to: m.to, test: false, threadId: 't', messageId: 'm' })); });
+  }).listen(0, '127.0.0.1');
+  await new Promise((r) => script.once('listening', r));
+  const boss = (await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'boss', password: 'test-only-password' }) })).headers.get('set-cookie').split(';')[0];
+  const make = (body) => fetch(`${base}/api/workspaces/${wa.id}/client-login`, { method: 'POST', headers: { cookie: boss, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  try {
+    // Not set up: the login is still made, with the reason it was not emailed.
+    delete process.env.MAIL_WEBHOOK_URL;
+    const quiet = await make({ email: 'a1@example.com' });
+    assert.equal(quiet.password.length, 12);
+    assert.match(quiet.emailError, /not set up/);
+    process.env.MAIL_WEBHOOK_URL = `http://127.0.0.1:${script.address().port}/`;
+    process.env.MAIL_WEBHOOK_SECRET = 'test-only-mail-secret-0123456789';
+    const r = await make({ email: 'a1@example.com' });
+    assert.deepEqual(r.emailed, { to: 'a1@example.com', test: false });
+    const m = got.at(-1);
+    assert.equal(m.action, 'send');
+    assert.equal(m.to, 'a1@example.com');
+    assert.match(m.text, /https:\/\/agency\.example\/client/);
+    assert.match(m.text, new RegExp(`Email: a1@example.com\\nPassword: ${r.password}`));
+    assert.equal((await login('a1@example.com', r.password)).status, 200, 'the emailed password works');
+    // Each email gets its own key, so the script never takes a new password for one it already sent.
+    const again = await make({ email: 'a1@example.com' });
+    assert.notEqual(got.at(-1).key, m.key);
+    assert.ok(again.emailed);
+    // Asked not to email: nothing goes out.
+    const n = got.length;
+    await make({ email: 'a1@example.com', send: false });
+    assert.equal(got.length, n);
+    assert.ok(ws.getWorkspace(wa.id).messages.some((x) => x.text === 'Emailed the client login to a1@example.com.' && x.audience === 'team'));
+  } finally {
+    delete process.env.MAIL_WEBHOOK_URL;
+    delete process.env.MAIL_WEBHOOK_SECRET;
+    script.close();
+  }
+});
