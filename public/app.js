@@ -533,12 +533,12 @@
   }
 
   // ---------- Approvals ----------
-  const KIND = { message: 'Short message', demo_message: 'Demo email', outreach: 'Outreach message', post: 'Social post', reply: 'Reply to client', brand_kit: 'Brand kit', site: 'Demo site', chatbot: 'Chatbot', brief: 'Requirements brief', audit: 'Site audit' };
+  const KIND = { message: 'Short message', demo_message: 'Demo email', finished_message: 'Website finished', outreach: 'Outreach message', post: 'Social post', reply: 'Reply to client', brand_kit: 'Brand kit', site: 'Demo site', chatbot: 'Chatbot', brief: 'Requirements brief', audit: 'Site audit' };
   async function viewApprovals(params) {
     const [drafts, approved, sys] = await Promise.all([api('/api/outputs?status=draft'), api('/api/outputs?status=approved'), api('/api/system')]);
     const mail = sys.mail || {};
     const canMail = mail.configured && typeof mail.live === 'boolean';
-    const waiting = approved.filter((o) => o.kind === 'outreach' || o.kind === 'post' || o.kind === 'reply' || o.kind === 'demo_message' || o.kind === 'message');
+    const waiting = approved.filter((o) => o.kind === 'outreach' || o.kind === 'post' || o.kind === 'reply' || o.kind === 'demo_message' || o.kind === 'finished_message' || o.kind === 'message');
     const item = (o, mode) => `<div class="approval" data-o="${o.id}">
       <div class="head"><div><span class="badge s-Queued">${esc(KIND[o.kind] || o.kind)}</span> <b>${esc(o.title)}</b>
         <div class="small muted">From ${esc(o.agent)}${o.platform ? ` · ${esc(o.platform)}` : ''} · ${o.task_id ? `<a href="#" data-task="${esc(o.task_id)}">${esc(o.task_id)}</a>` : ''} · ${fmt(o.created_at)}</div></div>

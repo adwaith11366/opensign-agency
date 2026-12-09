@@ -398,7 +398,7 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
       });
       x('approve', () => confirm('Approve this plan? Arturs builds it now.') && run(async () => { await api(`/api/workspaces/${id}`, { method: 'PUT', body: settings() }); return post(`/api/workspaces/${id}/approve`); }, (t) => `${t.task_id}: Arturs is building it`, async () => { await refresh(); const timer = setInterval(async () => { if (parseHash().view !== 'workspace') return clearInterval(timer); await load(); if (w.status !== 'Building') { clearInterval(timer); draw(); toast('Built. Have a look.'); } }, 6000); }));
       x('final', () => run(() => post(`/api/workspaces/${id}/final`), 'Summary ready: copy it into Claude', async (r) => { await navigator.clipboard.writeText(r.text).catch(() => {}); await refresh(); }));
-      x('publish', () => confirm(`Publish for ${L.name}? The demo notice goes and bookings${w.deliverables.ordering ? ' and orders' : ''} become real.`) && run(() => post(`/api/workspaces/${id}/publish`), 'Published', refresh));
+      x('publish', () => confirm(`Publish for ${L.name}? The demo notice goes and bookings${w.deliverables.ordering ? ' and orders' : ''} become real. The "your website is finished" email then waits in Approvals for you.`) && run(() => post(`/api/workspaces/${id}/publish`), 'Published. The finished email waits in Approvals.', refresh));
       x('reset', async () => {
         try {
           const r = await api(`/api/workspaces/${id}/reset`);
