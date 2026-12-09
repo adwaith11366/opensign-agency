@@ -24,7 +24,7 @@ import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
-import { ClientError, checkClient, clientApprove, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
+import { ClientError, checkClient, clientApprove, clientLive, clientLiveChange, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -192,6 +192,9 @@ export function createApp() {
   app.post('/api/client/message', rateLimit('client-msg', 20, 600000));
   app.post('/api/client/message', asClient((id, req, res) => res.json(clientMessage(id, req.body || {}))));
   app.post('/api/client/approve', asClient((id, req, res) => res.json(clientApprove(id))));
+  app.get('/api/client/live', asClient((id, req, res) => res.json(clientLive(id))));
+  app.post('/api/client/live', rateLimit('client-live', 10, 600000));
+  app.post('/api/client/live', asClient((id, req, res) => res.json(clientLiveChange(id, req.body?.text))));
   app.post('/api/client/details', rateLimit('client-details', 20, 600000));
   app.post('/api/client/details', asClient((id, req, res) => res.json(clientUpdateDetails(id, req.body || {}))));
   // Their drafts, watermarked like every demo, sandboxed like every site page.
@@ -199,7 +202,9 @@ export function createApp() {
     const id = clientSession(req);
     const file = id ? clientDraftFile(id, req.params.which) : null;
     if (!file || !existsSync(file)) return res.status(404).send('Not found');
-    res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups');
+    // Shown inside the client's own page (the live studio), and nowhere else.
+    res.setHeader('Content-Security-Policy', "sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'");
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Cache-Control', 'no-store');
     if (!sendDemo(file, req, res)) res.sendFile(file);
   });

@@ -13,6 +13,7 @@ import { STAGES, getWorkspace, refreshContact, say } from './workspaces.js';
 import { baseUrl } from './packages.js';
 import { AGENCY } from '../employees/watermark.js';
 import { sendDirect } from './mailbox.js';
+import { StudioError, liveState, requestChange, welcome } from './studio.js';
 
 export class ClientError extends Error {}
 
@@ -120,6 +121,7 @@ const PAGES = { website: 'Website', landing: 'Landing page', menu: 'QR menu' };
 export function clientProject(accountId) {
   const me = activeClient(accountId);
   if (!me) throw new ClientError('Please sign in again.');
+  welcome(me.workspaceId);
   const w = getWorkspace(me.workspaceId);
   const p = w.plan;
   return {
@@ -136,6 +138,9 @@ export function clientProject(accountId) {
     drafts: w.previews && w.status !== 'Published' ? Object.keys(PAGES).filter((k) => w.previews[k]).map((k) => ({ key: k, label: PAGES[k], url: `/client/preview/${k}` })) : [],
     live: w.publicUrls ? Object.entries(w.publicUrls).filter(([, u]) => u).map(([k, u]) => ({ label: PAGES[k], url: u })) : [],
     approvedAt: w.extra.clientApprovedAt || null,
+    // The live studio: the change Arturs is making now, or the last one.
+    studio: liveState(w.id),
+    canChangeLive: Boolean(w.previews?.website) && w.status !== 'Published',
     contact: contactOf(w),
     // Only messages meant for the client: theirs, and the team's answers to them.
     messages: w.messages.filter((m) => m.audience === 'client').map((m) => ({ who: m.who.startsWith('Client') ? 'You' : m.who === 'Boss' ? 'OpenSign AI' : m.who, text: m.text, at: m.at })),
@@ -174,8 +179,8 @@ export function clientDraftFile(accountId, which) {
   const w = getWorkspace(me.workspaceId);
   const path = w?.previews?.[which];
   if (!path || !['website', 'landing', 'menu'].includes(which)) return null;
-  const m = /^\/sites\/([a-z0-9-]+)\/([a-z0-9.-]+\.html)$/.exec(path);
-  return m ? join(SITES_DIR, m[1], m[2]) : null;
+  const m = /^\/sites\/([a-z0-9-]+)\/([a-z0-9.-]+\.html)?$/.exec(path);
+  return m ? join(SITES_DIR, m[1], m[2] || 'index.html') : null;
 }
 
 const DAY = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -275,4 +280,19 @@ export async function emailClientLogin(workspaceId, creds) {
   try { r = await sendDirect({ to: creds.email, subject, text }); } catch (e) { throw new ClientError(e.message); }
   say(workspaceId, 'Mara', r.test ? `Emailed the client login, in test mode: it went to your inbox, not to ${creds.email}.` : `Emailed the client login to ${r.to}.`);
   return r;
+}
+
+/** The client asks Arturs for a change to their draft, made while they watch. */
+export function clientLiveChange(accountId, text) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  try { requestChange(me.workspaceId, text); } catch (e) { if (e instanceof StudioError) throw new ClientError(e.message); throw e; }
+  return clientProject(accountId);
+}
+
+/** How the change is going (asked every few seconds while Arturs works). */
+export function clientLive(accountId) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  return { live: liveState(me.workspaceId) };
 }

@@ -27,6 +27,44 @@
   .hrow { display: grid; grid-template-columns: 96px 70px 1fr auto 1fr; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
   .hrow input[type=time] { font: inherit; padding: 6px; border: 1px solid #cfd6e0; border-radius: 8px; min-width: 0; }
   .hrow input[type=time]:disabled { opacity: .4; }
+  /* The live studio: their website on the left, Arturs on the right. */
+  .studio { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; margin-top: 14px; align-items: stretch; }
+  .stage { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .stage-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #eef1f5; }
+  .stage-bar h3 { margin: 0; }
+  .seg { display: inline-flex; border: 1px solid #cfd6e0; border-radius: 999px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button.on { background: #0a6c96; color: #fff; }
+  .frame-wrap { position: relative; flex: 1; min-height: 620px; background: #e9edf2; display: flex; justify-content: center; }
+  .frame-wrap iframe { border: 0; width: 100%; height: 100%; min-height: 620px; background: #fff; transition: width .5s cubic-bezier(.22,1,.36,1), opacity .4s; }
+  .frame-wrap.phone iframe { width: 390px; margin: 18px 0; border-radius: 28px; box-shadow: 0 0 0 10px #1c2430, 0 20px 50px rgba(0,0,0,.25); min-height: 640px; height: 680px; }
+  .frame-wrap.busy iframe { opacity: .35; filter: blur(2px); }
+  .working-veil { position: absolute; inset: 0; display: none; place-items: center; pointer-events: none; }
+  .frame-wrap.busy .working-veil { display: grid; }
+  .working-veil div { background: rgba(10,108,150,.94); color: #fff; padding: 14px 20px; border-radius: 14px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,.2); display: flex; gap: 10px; align-items: center; }
+  .spin { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+  .spin.dark { border-color: rgba(10,108,150,.25); border-top-color: #0a6c96; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .no-site { display: grid; place-items: center; text-align: center; padding: 40px; color: #5a6472; min-height: 300px; }
+  .agent { display: flex; flex-direction: column; }
+  .agent-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #0a6c96, #19a974); color: #fff; display: grid; place-items: center; font-weight: 700; flex: none; position: relative; }
+  .avatar.live::after { content: ""; position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; background: #19a974; border: 2px solid #fff; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.3); } }
+  .agent .chat { flex: 1; max-height: 460px; min-height: 220px; }
+  .bubble { padding: 9px 12px; border-radius: 14px; max-width: 92%; font-size: 14px; line-height: 1.45; animation: rise .35s ease-out both; }
+  .bubble.them { background: #eef3f8; align-self: flex-start; border-bottom-left-radius: 4px; }
+  .bubble.me { background: #0a6c96; color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .bubble small { display: block; opacity: .65; font-size: 11px; margin-bottom: 2px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  .steps-live { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
+  .steps-live li { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+  .steps-live .tick { color: #19a974; font-weight: 700; width: 16px; text-align: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chips button { border: 1px solid #cfd6e0; background: #fff; border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .chips button:hover { border-color: #0a6c96; color: #0a6c96; }
+  .ask-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  @media (max-width: 980px) { .studio { grid-template-columns: 1fr; } .frame-wrap, .frame-wrap iframe { min-height: 520px; } }
   .field-x { display: flex; gap: 6px; align-items: center; }
   .field-x input { flex: 1; min-width: 0; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; }
   .field-x button { border: 1px solid #cfd6e0; background: #fff; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #b42318; white-space: nowrap; }
@@ -54,14 +92,37 @@ async function call(path, body) {
   if (!res.ok) throw new Error(data.error || 'Something went wrong');
   return data;
 }
+let size = 'desktop', poll = null;
 function draw(p) {
+  const y = window.scrollY;
   const step = p.stages.indexOf(p.status);
+  const working = p.studio?.state === 'working';
   view.className = '';
   view.innerHTML = `
     <div class="panel"><h2>${esc(p.business)}</h2>
       <div class="muted">We are making: ${esc(p.making.join(', ') || 'your website')}</div>
       <div class="steps">${p.stages.map((s, i) => `<span class="${i < step ? 'done' : i === step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('')}</div>
       <p style="margin:8px 0 0">${esc(p.now)}</p>
+    </div>
+    <div class="studio">
+      <div class="panel stage">
+        <div class="stage-bar"><h3>Your website</h3>
+          ${p.drafts.find((d) => d.key === 'website') ? `<div style="display:flex;gap:8px;align-items:center"><div class="seg" role="group" aria-label="Screen size"><button type="button" data-size="desktop" class="${size === 'desktop' ? 'on' : ''}">Computer</button><button type="button" data-size="phone" class="${size === 'phone' ? 'on' : ''}">Phone</button></div><a class="btn small" href="/client/preview/website" target="_blank" rel="noopener">Full screen</a></div>` : ''}</div>
+        ${p.drafts.find((d) => d.key === 'website')
+          ? `<div class="frame-wrap ${size}${working ? ' busy' : ''}" id="frame-wrap"><iframe id="site" title="Your website" src="/client/preview/website?v=${esc(p.studio?.version || 0)}"></iframe><div class="working-veil"><div><span class="spin"></span> Arturs is updating your website…</div></div></div>`
+          : `<div class="no-site">${p.live.length ? 'Your website is online: open it from "Your pages" below.' : 'Your website is not built yet. Tell Arturs what you would like and it appears here.'}</div>`}
+      </div>
+      <div class="panel agent">
+        <div class="agent-head"><div class="avatar${working ? ' live' : ''}">A</div><div><b>Arturs</b><div class="small muted">${working ? 'Working on your website now…' : 'Your web developer · changes your site while you watch'}</div></div></div>
+        <div class="chat" id="chat">${p.messages.map((m) => `<div class="bubble ${m.who === 'You' ? 'me' : 'them'}"><small>${esc(m.who)} · ${esc(when(m.at))}</small>${esc(m.text.replace(/^Live change: /, ''))}</div>`).join('')}
+          ${working ? `<div class="bubble them"><small>Arturs · now</small><ul class="steps-live">${(p.studio.steps || []).map((st) => `<li>${st.done ? '<span class="tick">✓</span>' : '<span class="spin dark"></span>'}${esc(st.text)}</li>`).join('')}</ul></div>` : ''}</div>
+        ${p.canChangeLive ? `<div class="chips">${['Make the colours warmer', 'Use new photos', 'Give it a fresh new look', 'Make the opening line shorter', 'Hide the booking section'].map((c) => `<button type="button" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+        <form id="ask">
+          <label for="txt" class="small" style="margin-top:0">${p.canChangeLive ? 'What should Arturs change?' : 'Your message to the team'}</label>
+          <textarea id="txt" rows="3" maxlength="1500" placeholder="${p.canChangeLive ? 'For example: use a dark green background and say we have vegan cakes' : 'Suggestions, questions or changes you would like'}" ${working ? 'disabled' : ''}></textarea>
+          <div class="ask-row">${p.canChangeLive ? `<button class="btn primary" id="go-live" ${working ? 'disabled' : ''}>Change it now</button>` : ''}<button class="btn" type="button" id="to-team" ${working ? 'disabled' : ''}>Send to the team</button><span class="small muted" id="said"></span></div>
+        </form>
+      </div>
     </div>
     <div class="grid g2" style="margin-top:14px;align-items:start">
       <div class="grid">
@@ -73,6 +134,8 @@ function draw(p) {
         </div>
         ${p.plan ? `<div class="panel"><h3>The plan</h3><p>${esc(p.plan.summary)}</p><p class="small"><b>Sections:</b> ${esc(p.plan.sections.join(' · '))}</p>
           ${p.plan.questions.length ? `<div class="notice small"><b>We would like to know:</b><br>${p.plan.questions.map(esc).join('<br>')}</div>` : ''}</div>` : ''}
+      </div>
+      <div class="grid">
         <div class="panel"><h3>Your details</h3>
           <p class="small muted" style="margin-top:0">What your site shows. Add what is missing, change what is wrong, or remove what you do not want shown, then save: your pages show it straight away.</p>
           <form id="det">
@@ -87,24 +150,40 @@ function draw(p) {
         </div>
         ${p.work.length ? `<div class="panel"><h3>What the team is doing</h3><div class="work">${p.work.map((t) => `<div><span>${esc(t.who)}: ${esc(t.what)}</span><span class="tag ${esc(t.status)}">${esc(t.status)}</span></div>`).join('')}</div></div>` : ''}
       </div>
-      <div class="panel"><h3>Talk to us</h3>
-        <div class="chat" id="chat">${p.messages.map((m) => `<div class="msg ${m.who === 'You' ? 'user' : 'assistant'}"><b class="small">${esc(m.who)}</b> <span class="small" style="opacity:.7">${esc(when(m.at))}</span><div>${esc(m.text)}</div></div>`).join('') || '<p class="muted small">Suggestions, changes you would like, or questions: write them here and the team gets them straight away.</p>'}</div>
-        <form id="say">
-          <label for="kind">This is a</label><select id="kind"><option value="suggestion">Suggestion</option><option value="change">Change request</option><option value="question">Question</option></select>
-          ${p.plan ? `<label for="sec">About</label><select id="sec"><option value="">The whole project</option>${p.plan.sections.map((s) => `<option>${esc(s)}</option>`).join('')}</select>` : ''}
-          <label for="txt">Your message</label><textarea id="txt" rows="4" maxlength="2000" required></textarea>
-          <button class="btn primary" style="margin-top:10px">Send</button> <span class="small muted" id="said"></span>
-        </form>
-      </div>
     </div>`;
+  window.scrollTo(0, y);
   const chat = document.getElementById('chat'); chat.scrollTop = chat.scrollHeight;
-  document.getElementById('say').onsubmit = async (e) => {
+  // Computer or phone size for the preview.
+  document.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => {
+    size = b.dataset.size;
+    document.getElementById('frame-wrap').className = `frame-wrap ${size}`;
+    document.querySelectorAll('[data-size]').forEach((x) => x.classList.toggle('on', x === b));
+  }));
+  document.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => { const t = document.getElementById('txt'); t.value = b.dataset.chip; t.focus(); }));
+  const txt = document.getElementById('txt'), said = () => document.getElementById('said');
+  // Change it now: Arturs works on the draft while the client watches.
+  document.getElementById('ask').onsubmit = async (e) => {
     e.preventDefault();
-    const text = document.getElementById('txt').value.trim();
-    if (!text) return;
-    try { draw(await call('/api/client/message', { kind: document.getElementById('kind').value, section: document.getElementById('sec')?.value || '', text })); document.getElementById('said').textContent = 'Sent. Thank you.'; }
-    catch (err) { document.getElementById('said').textContent = err.message; }
+    const text = txt.value.trim();
+    if (!text || !p.canChangeLive) return;
+    try { draw(await call('/api/client/live', { text })); }
+    catch (err) { said().textContent = err.message; }
   };
+  document.getElementById('to-team').onclick = async () => {
+    const text = txt.value.trim();
+    if (!text) return;
+    try { draw(await call('/api/client/message', { kind: 'suggestion', text })); said().textContent = 'Sent to the team. Thank you.'; }
+    catch (err) { said().textContent = err.message; }
+  };
+  // While Arturs works, his steps update every 2 seconds; when he is done the page and the preview reload.
+  clearInterval(poll);
+  if (working) poll = setInterval(async () => {
+    const { live } = await call('/api/client/live').catch(() => ({}));
+    if (!live) return;
+    if (live.state !== 'working') { clearInterval(poll); draw(await call('/api/client/project')); return; }
+    const list = document.querySelector('.steps-live');
+    if (list) list.innerHTML = (live.steps || []).map((st) => `<li>${st.done ? '<span class="tick">✓</span>' : '<span class="spin dark"></span>'}${esc(st.text)}</li>`).join('');
+  }, 2000);
   // Opening hours: a closed day has no times.
   document.querySelectorAll('[data-open]').forEach((c) => (c.onchange = () => { const d = c.dataset.open; document.querySelector(`[data-from="${d}"]`).disabled = !c.checked; document.querySelector(`[data-to="${d}"]`).disabled = !c.checked; }));
   // Remove: the box is emptied; saving takes the detail off the site.
