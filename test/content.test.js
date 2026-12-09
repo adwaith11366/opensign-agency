@@ -103,3 +103,14 @@ test('once online, their changes go onto the live pages', async () => {
   await post('/api/client/texts', { name: 'Ābele Live', copy: {}, signatures: [] });
   assert.match(readFileSync(join(SITES_DIR, spec.slug, 'index.html'), 'utf8'), /Ābele Live/);
 });
+
+test('their logo replaces the name at the top of the page', async () => {
+  db.prepare("UPDATE workspaces SET status = 'Review' WHERE id = ?").run(w.id);
+  const r = await post('/api/client/photos', { role: 'logo', alt: 'Logo', dataUrl: PNG });
+  const logo = r.body.photos.find((p) => p.role === 'logo');
+  assert.equal(now().business.logo, `/media/${logo.id}`);
+  assert.match(page(), new RegExp(`class="nav__logo nav__logo--img"><img src="/media/${logo.id}"`));
+  await post(`/api/client/photos/${logo.id}/remove`, {});
+  assert.equal(now().business.logo, null);
+  assert.doesNotMatch(page(), /nav__logo--img/);
+});

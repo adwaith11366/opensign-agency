@@ -423,3 +423,9 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 .custom-faq details { border-bottom: 1px solid var(--line); padding: 16px 0; }
 .custom-faq summary { cursor: pointer; font-size: 19px; }
 .custom-faq p { color: var(--muted); }
+
+/* The business's own logo in place of its name (top of the page and the opening screen). */
+.nav__logo--img img { display: block; height: 44px; width: auto; max-width: min(200px, 45vw); object-fit: contain; transition: height .4s; }
+.nav.is-scrolled .nav__logo--img img { height: 36px; }
+.loader__brand img { display: block; height: 88px; width: auto; max-width: 70vw; object-fit: contain; margin: 0 auto; }
+@media (max-width: 760px) { .nav__logo--img img { height: 36px; } }

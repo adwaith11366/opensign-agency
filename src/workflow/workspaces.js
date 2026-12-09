@@ -7,6 +7,7 @@ import { arr, generateJson, obj, str } from '../ai/index.js';
 import { db, nowIso } from '../db/index.js';
 import { addOutput, editOutput, getLead, getOutput, setOutputStatus, updateLead } from '../db/records.js';
 import { PAIRINGS, contrast, fitColour, makeBrand } from '../employees/brand.js';
+import { hasPhotoFor } from '../photos/dishes.js';
 import { DEFAULT_ORDER, SECTION_NAMES, renderCinematic } from '../employees/cinematic.js';
 import { SITES_DIR, outreachLanguage, writeFile } from '../employees/common.js';
 import { withoutKit } from '../employees/kit.js';
@@ -183,11 +184,17 @@ export function placeOwnPhotos(spec, materials) {
   if (own.length) {
     p.social = [...own, ...(p.social || [])].slice(0, 6);
     p.trail = [...by('menu'), ...own, ...(p.trail || [])].slice(0, 8);
-    p.signatures = (p.signatures || []).map((x, i) => by('menu')[i] || x);
+    // A favourite gets the photo named for it; other dish photos fill the rest in turn.
+    const named = (title) => materials.find((m) => m.role === 'menu' && near(m.alt, title))?.src;
+    const titles = (spec.copy?.signatures || []).map((x) => x.title);
+    const spare = materials.filter((m) => m.role === 'menu' && !titles.some((t) => near(m.alt, t))).map((m) => m.src);
+    p.signatures = (p.signatures || []).map((x, i) => named(titles[i]) || spare.shift() || x);
     p.process = (p.process || []).map((x, i) => [...by('interior'), ...by('seating')][i] || x);
   }
   if (by('hero')[0]) p.hero = { ...p.hero, shot1: { src: by('hero')[0], focus: [0.5, 0.5], steam: [0.5, 0.42] } };
   spec.photos = p;
+  // Their logo, in place of the name at the top of the page.
+  spec.business = { ...spec.business, logo: by('logo')[0] || null };
   // Their own opening photo shows instead of our opening video; without one, the video comes back.
   if (!('libraryVideo' in spec)) spec.libraryVideo = spec.video ?? null;
   spec.video = by('hero')[0] ? null : spec.libraryVideo;
@@ -266,6 +273,12 @@ export async function buildWorkspace(task) {
     if (prevOut) editOutput(prevOut.id, { body, title: `Client site: ${lead.name}` }), db.prepare("UPDATE outputs SET path = ?, status = 'draft', task_id = ? WHERE id = ?").run(site.path, task.task_id, prevOut.id);
     else outId = addOutput({ task_id: task.task_id, agent: 'Arturs', kind: 'site', title: `Client site: ${lead.name}`, body, path: site.path, lead_id: lead.id, client_slug: slug, status: 'draft' }).id;
     db.prepare('UPDATE workspaces SET site_output_id = ?, extra = ?, status = ?, updated_at = ? WHERE id = ?').run(outId, JSON.stringify(extra), 'Review', nowIso(), id);
+    // Favourites with no real photo (none of theirs named for it, none in the library): ask the client for one.
+    const noPhoto = (spec.copy?.signatures || []).map((x) => x.title).filter((t) => t && !hasPhotoFor(t, w.materials));
+    if (noPhoto.length) {
+      const list = noPhoto.join(', ');
+      say(id, 'Arturs', `I have no real photo of ${list}, so ${noPhoto.length === 1 ? 'it shows' : 'they show'} a similar picture for now. Could you upload ${noPhoto.length === 1 ? 'one' : 'them'}? In My business, open Photos, choose "A dish or service" and write "${noPhoto[0]}" as its name.`, 'client');
+    }
     const made = [site && 'the website', extra.landingPath && 'the landing page', extra.menuPath && `the QR menu${spec.ordering ? ' with ordering' : ''}`].filter(Boolean).join(', ');
     say(id, 'Arturs', `Built ${made}. Open the previews, tell me what to change, or send it to Claude for the final touch.`);
     return { summary: `Built ${made} for ${lead.name}. It waits in the workspace for your review.`, outputLink: `/app#workspace?id=${id}` };

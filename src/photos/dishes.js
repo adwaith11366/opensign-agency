@@ -132,3 +132,15 @@ export function subjectPicker(subjects, r, avoid = new Set()) {
   };
   return { take, any, used };
 }
+
+/** Whether there is a real photo for this thing: one of theirs named for it, or a library photo of that subject. */
+export function hasPhotoFor(thing, materials = []) {
+  const t = String(thing || '').toLowerCase().trim();
+  if (!t) return true;
+  if (/\blogo(s)?\b|logotip|логотип/.test(t)) return materials.some((m) => m.role === 'logo');
+  const own = materials.some((m) => { const a = String(m.alt || '').toLowerCase().trim(); return a && (a.includes(t) || t.includes(a)); });
+  if (own) return true;
+  const subject = dishSubject(thing);
+  return Boolean(subject && subjectPhotos(subject).length);
+}
+

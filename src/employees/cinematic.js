@@ -268,11 +268,11 @@ export function renderCinematic(spec) {
 </head>
 <body>
   ${spec.demo ? `<div class="concept" role="note"><span class="concept__long">Concept site prepared for ${esc(b.name)} by OpenSign AI, not affiliated. ${prof.takesBookings ? 'Bookings here are not sent.' : ''}</span><span class="concept__short">Concept by OpenSign AI · not affiliated</span></div>` : ''}
-  <div class="loader" id="loader"><div class="loader__brand">${esc(b.shortName || b.name)}</div><div class="loader__count" id="loaderCount">0</div><div class="loader__line"><span id="loaderLine"></span></div></div>
+  <div class="loader" id="loader"><div class="loader__brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name)}">` : esc(b.shortName || b.name)}</div><div class="loader__count" id="loaderCount">0</div><div class="loader__line"><span id="loaderLine"></span></div></div>
   <div class="cursor" aria-hidden="true"><div class="cursor__dot"></div><div class="cursor__ring"><span class="cursor__label"></span></div></div>
 
   <header class="nav" id="nav">
-    <a href="#top" class="nav__logo">${esc(b.shortName || b.name)}</a>
+    <a href="#top" class="nav__logo${b.logo ? ' nav__logo--img' : ''}">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name)}">` : esc(b.shortName || b.name)}</a>
     <nav class="nav__links">${nav.map(([id, label]) => `<a href="${id === 'order' ? 'menu.html' : `#${id}`}">${esc(label)}</a>`).join('')}</nav>
     <a href="${book ? '#reserve' : '#visit'}" class="btn btn--small">${esc(book ? L.book : 'Visit')}</a>
   </header>
