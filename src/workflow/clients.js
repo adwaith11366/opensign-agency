@@ -56,11 +56,9 @@ export function cleanProfile(p = {}) {
   if (preferred !== 'email' && !phone) throw new ClientError(`Add your phone number, so we can reach you by ${CONTACT_WAYS[preferred].toLowerCase()}.`);
   const language = LANGUAGES.includes(p.language) ? p.language : 'English';
   const c = p.company || {};
-  const vat = one(c.vatNumber, 20).toUpperCase().replace(/\s+/g, '');
-  if (vat && !/^[A-Z]{2}[A-Z0-9]{2,13}$/.test(vat)) throw new ClientError('Write the VAT number with its country letters, for example LV40003000000.');
   const reg = one(c.regNumber, 30);
   if (reg && !/^[A-Za-z0-9 ./-]{3,30}$/.test(reg)) throw new ClientError('The registration number should be letters and digits, for example 40003000000.');
-  const company = { legalName: one(c.legalName, 120), regNumber: reg, vatNumber: vat, street: one(c.street, 120), city: one(c.city, 60), postcode: one(c.postcode, 15), country: one(c.country, 60) || 'Latvia' };
+  const company = { legalName: one(c.legalName, 120), regNumber: reg, street: one(c.street, 120), city: one(c.city, 60), postcode: one(c.postcode, 15), country: one(c.country, 60) || 'Latvia' };
   return { fullName, role, phone, contactEmail, preferred, language, company, updatedAt: nowIso() };
 }
 

@@ -242,10 +242,9 @@ test('the client sets up a profile once; it is there at every sign-in, and the B
   assert.equal((await (await req('/api/client/project')).json()).profile, null, 'nothing until they set it up');
   assert.equal((await req('/api/client/profile', { fullName: 'A' })).status, 400, 'a name is needed');
   assert.equal((await req('/api/client/profile', { fullName: 'Anna Bērziņa', preferred: 'whatsapp' })).status, 400, 'WhatsApp needs a phone number');
-  assert.equal((await req('/api/client/profile', { fullName: 'Anna Bērziņa', company: { vatNumber: '12' } })).status, 400);
-  const r = await req('/api/client/profile', { fullName: 'Anna Bērziņa', role: 'Owner', phone: '+371 2000 1234', preferred: 'whatsapp', language: 'Latvian', company: { legalName: 'SIA Ābele', regNumber: '40003000000', vatNumber: 'lv 40003000000', city: 'Rīga' } });
+  const r = await req('/api/client/profile', { fullName: 'Anna Bērziņa', role: 'Owner', phone: '+371 2000 1234', preferred: 'whatsapp', language: 'Latvian', company: { legalName: 'SIA Ābele', regNumber: '40003000000', city: 'Rīga' } });
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).profile.company.vatNumber, 'LV40003000000');
+  assert.equal((await r.json()).profile.company.vatNumber, undefined, 'no VAT number is asked for');
   // Signed out and in again: still there.
   req = await go();
   const p = await (await req('/api/client/project')).json();
