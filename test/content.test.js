@@ -84,9 +84,10 @@ test('their photos go where they fit, and a removed one leaves no gap', async ()
   const r = await post('/api/client/photos', { role: 'hero', dataUrl: PNG });
   assert.equal(r.status, 200);
   const ph = r.body.photos[0];
-  assert.equal(now().photos.hero.shot1.src, `/media/${ph.id}`);
+  assert.equal(now().photos.hero.shot1.src, ph.src);
+  assert.match(ph.src, /^\/media\/[0-9a-f]{32}$/, 'a long random address, not a number');
   assert.equal(now().video, null, 'their opening photo shows instead of our video');
-  assert.match(page(), new RegExp(`/media/${ph.id}`));
+  assert.ok(page().includes(ph.src));
   assert.equal((await post('/api/client/photos', { role: 'menu', dataUrl: PNG })).status, 400, 'a dish photo needs the dish name');
   await post('/api/client/photos', { role: 'menu', alt: 'Flat white', dataUrl: PNG });
   await post(`/api/client/photos/${ph.id}/remove`, {});
@@ -108,8 +109,8 @@ test('their logo replaces the name at the top of the page', async () => {
   db.prepare("UPDATE workspaces SET status = 'Review' WHERE id = ?").run(w.id);
   const r = await post('/api/client/photos', { role: 'logo', alt: 'Logo', dataUrl: PNG });
   const logo = r.body.photos.find((p) => p.role === 'logo');
-  assert.equal(now().business.logo, `/media/${logo.id}`);
-  assert.match(page(), new RegExp(`class="nav__logo nav__logo--img"><img src="/media/${logo.id}"`));
+  assert.equal(now().business.logo, logo.src);
+  assert.ok(page().includes(`class="nav__logo nav__logo--img"><img src="${logo.src}"`));
   await post(`/api/client/photos/${logo.id}/remove`, {});
   assert.equal(now().business.logo, null);
   assert.doesNotMatch(page(), /nav__logo--img/);
@@ -140,4 +141,36 @@ test('after a test, the Boss resets the workspace: login, messages, photos, deta
   assert.notEqual(now().business.phone, '+371 2999 9999');
   assert.doesNotMatch(page(), /Test title|2999 9999/);
   assert.equal(ws.getWorkspace(w.id).extra.welcomedAt, undefined, 'the next client login is welcomed again');
+});
+
+test('photos: the random address works for anyone, the number only for the signed-in Boss', async () => {
+  const again = cl.createClientLogin(w.id);
+  const c2 = (await fetch(base + '/api/client/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: again.email, password: again.password }) })).headers.get('set-cookie').split(';')[0];
+  const r = await (await fetch(base + '/api/client/photos', { method: 'POST', headers: { cookie: c2, 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'photo', alt: 'Terrace', dataUrl: PNG }) })).json();
+  const ph = r.photos.find((p) => p.alt === 'Terrace');
+  assert.equal((await fetch(base + ph.src)).status, 200);
+  assert.equal((await fetch(`${base}/media/${ph.id}`)).status, 404, 'nobody can walk through the numbers');
+  assert.equal((await fetch(`${base}/media/${'0'.repeat(32)}`)).status, 404);
+  const boss = (await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'boss', password: 'test-only-password' }) })).headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(`${base}/media/${ph.id}`, { headers: { cookie: boss } })).status, 200);
+});
+
+test('old numbered photo addresses in stored pages are moved to the random ones, once', async () => {
+  const { upgradeMediaAddresses } = await import('../src/photos/library.js');
+  const id = Number(db.prepare("INSERT INTO media(kind, role, lead_id, mime, data, created_at) VALUES('photo','photo',?,'image/png','eA==',datetime())").run(lead.id).lastInsertRowid);
+  const out = addOutput({ task_id: null, agent: 'arturs', kind: 'site', title: 'Old', body: JSON.stringify({ photos: { story: `/media/${id}`, other: `/media/${id}0` } }), path: '/sites/old/', lead_id: lead.id, client_slug: 'old-site', status: 'approved' });
+  db.prepare("INSERT INTO files(path, content, updated_at) VALUES('sites/old-site/index.html', ?, datetime())").run(`<img src="/media/${id}">`);
+  const written = [];
+  assert.ok(upgradeMediaAddresses((p, c) => written.push([p, c])) >= 2);
+  const token = db.prepare('SELECT token FROM media WHERE id = ?').get(id).token;
+  assert.match(token, /^[0-9a-f]{32}$/);
+  assert.equal(JSON.parse(getOutput(out.id).body).photos.story, `/media/${token}`);
+  assert.equal(JSON.parse(getOutput(out.id).body).photos.other, `/media/${id}0`, 'only whole numbers that are photos');
+  assert.equal(db.prepare("SELECT content FROM files WHERE path = 'sites/old-site/index.html'").get().content, `<img src="/media/${token}">`);
+  assert.deepEqual(written, [['sites/old-site/index.html', `<img src="/media/${token}">`]]);
+  // A random address that starts with digits is never mistaken for a numbered one.
+  const digits = `/media/${id}${'a'.repeat(32 - String(id).length)}`;
+  db.prepare("INSERT INTO files(path, content, updated_at) VALUES('sites/old-site/b.html', ?, datetime())").run(`<img src="${digits}">`);
+  assert.equal(upgradeMediaAddresses(), 0, 'a second run changes nothing');
+  assert.equal(db.prepare("SELECT content FROM files WHERE path = 'sites/old-site/b.html'").get().content, `<img src="${digits}">`);
 });

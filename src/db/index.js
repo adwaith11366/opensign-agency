@@ -258,6 +258,9 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('workspace_messages') WHERE nam
 // Clients sign in with their email (older logins keep their username too).
 if (!db.prepare("SELECT 1 FROM pragma_table_info('client_accounts') WHERE name = 'email'").get()) db.exec('ALTER TABLE client_accounts ADD COLUMN email TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS client_accounts_email ON client_accounts(email)');
+// Photos are served at a long random address (/media/<token>), so nobody can guess the next one.
+if (!db.prepare("SELECT 1 FROM pragma_table_info('media') WHERE name = 'token'").get()) db.exec('ALTER TABLE media ADD COLUMN token TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS media_token ON media(token)');
 // The client's own profile (name, role, how to reach them, company and billing details), as JSON.
 if (!db.prepare("SELECT 1 FROM pragma_table_info('client_accounts') WHERE name = 'profile'").get()) db.exec('ALTER TABLE client_accounts ADD COLUMN profile TEXT');
 

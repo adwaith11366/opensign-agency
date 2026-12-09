@@ -2,6 +2,7 @@
 // Usage: npm start
 import './src/lib/env.js';
 import { restoreFiles } from './src/employees/common.js';
+import { upgradeMediaAddresses } from './src/photos/library.js';
 import { createApp } from './src/server/app.js';
 import { startWorker } from './src/workflow/worker.js';
 import { maybeSendScheduledBrief } from './src/reports/brief-service.js';
@@ -11,6 +12,9 @@ import { retryUnsynced } from './src/ledger/sync.js';
 import { aiProblem, MODEL, refreshAiStatus } from './src/ai/index.js';
 
 const port = Number(process.env.PORT) || 3000;
+// Old numbered photo addresses (/media/12) become long random ones in every stored page, before the pages are put on disk.
+const upgraded = upgradeMediaAddresses();
+if (upgraded) console.log(`Moved ${upgraded} page(s) to private photo addresses`);
 const restored = restoreFiles();
 if (restored) console.log(`Restored ${restored} stored file(s)`);
 const app = createApp();

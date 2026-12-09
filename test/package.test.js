@@ -262,7 +262,7 @@ test('a client workspace: nothing is built before approval, then their site, QR 
   assert.ok(!site.includes('id="trail"'));
   assert.match(site, /"price":2\.5/);
   const menu = read(r.previews.menu);
-  assert.match(menu, /\/media\/\d+/); // the dish photo
+  assert.match(menu, /\/media\/[0-9a-f]{32}/); // the dish photo
   assert.match(menu, /Try a demo order/);
   assert.ok(read(r.previews.landing).includes('Catering'));
   assert.throws(() => ws.placeOrder(r.extra.slug, { items: [{ id: '0-0', q: 1 }], name: 'Anna' }), /not open/);
