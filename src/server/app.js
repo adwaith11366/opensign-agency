@@ -25,7 +25,7 @@ import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
-import { ClientError, checkClient, clientAddPhoto, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
+import { ClientError, checkClient, clientAddPhoto, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -198,6 +198,9 @@ export function createApp() {
   app.post('/api/client/live', rateLimit('client-live', 10, 600000));
   app.post('/api/client/live', asClient((id, req, res) => res.json(clientLiveChange(id, req.body?.text))));
   // Their "My business" dashboard: name and words, menu, photos.
+  app.get('/api/client/profile', asClient((id, req, res) => res.json(clientProfile(id))));
+  app.post('/api/client/profile', rateLimit('client-profile', 20, 600000));
+  app.post('/api/client/profile', asClient((id, req, res) => res.json(saveClientProfile(id, req.body || {}))));
   app.get('/api/client/content', asClient((id, req, res) => res.json(clientContent(id))));
   app.post('/api/client/texts', rateLimit('client-texts', 30, 600000));
   app.post('/api/client/texts', asClient((id, req, res) => res.json(clientSaveTexts(id, req.body || {}))));
