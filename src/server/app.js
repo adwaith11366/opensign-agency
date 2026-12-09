@@ -2,6 +2,7 @@
 import express from 'express';
 import { existsSync, readFileSync } from 'node:fs';
 import { demoGuard, withoutOldGuard } from '../employees/watermark.js';
+import { FreshError, freshPreview, rewriteLedger, startFresh } from '../workflow/fresh.js';
 import { join, resolve } from 'node:path';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
@@ -468,6 +469,18 @@ export function createApp() {
     res.json(await chat(req.params.thread, msg.slice(0, 4000)));
   }));
 
+  // Start fresh: see what stays and goes, then delete (only with the word DELETE).
+  app.get('/api/fresh', wrap((req, res) => res.json(freshPreview())));
+  app.post('/api/fresh', wrap(async (req, res) => {
+    try {
+      const r = startFresh({ keepIds: req.body?.keep, clearChat: req.body?.clearChat === true, confirm: String(req.body?.confirm || '') });
+      const sheet = await rewriteLedger().catch((err) => `the Google Sheet was not updated: ${err.message}`);
+      res.json({ ...r, sheet });
+    } catch (err) {
+      if (err instanceof FreshError) return res.status(400).json({ error: err.message });
+      throw err;
+    }
+  }));
   app.get('/api/settings', wrap((req, res) => res.json({
     boss_name: getSetting('boss_name', ''),
     boss_tone: getSetting('boss_tone', ''),

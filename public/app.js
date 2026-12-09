@@ -606,6 +606,11 @@
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/api/brief/preview" target="_blank">Preview today's brief</a><button class="btn primary" id="send">Send brief now</button></div>
         </div>
+      </div>
+      <div class="panel" style="margin-top:14px"><h2>Start fresh</h2>
+        <p class="small muted">Clears old work: every task, project and old email, and every business you do not keep, with its drafts, photos, bookings and orders. Businesses with an animated website are kept, with everything of theirs. You see the full list before anything is deleted.</p>
+        <button class="btn" id="fresh-open">Review what would be deleted</button>
+        <div id="fresh"></div>
       </div>`;
     document.getElementById('bn').value = s.boss_name;
     document.getElementById('lang').value = s.outreach_language;
@@ -618,6 +623,44 @@
     document.getElementById('send').onclick = async () => {
       const r = await api('/api/brief/send', { method: 'POST' });
       toast(r.sent ? `Sent: ${r.subject}` : `Not sent: ${r.error}`);
+    };    document.getElementById('fresh-open').onclick = async () => {
+      const box = document.getElementById('fresh');
+      const f = await api('/api/fresh');
+      const kept = () => [...box.querySelectorAll('[data-keep]:checked')].map((c) => Number(c.dataset.keep));
+      const sum = () => {
+        const k = kept().length;
+        box.querySelector('#fresh-sum').textContent = `Keeping ${k} of ${f.leads.length} businesses. Deleting ${f.leads.length - k} businesses, ${f.totals.tasks} tasks and ${f.totals.projects} projects.`;
+      };
+      box.innerHTML = `
+        <div class="notice" style="margin-top:12px">Ticked businesses stay. The ones with an animated website are ticked for you; tick or untick any.${f.totals.working ? ` ${f.totals.working} task(s) being worked on right now are left to finish.` : ''}</div>
+        <div style="display:flex;gap:8px;margin:10px 0"><button class="btn small" id="fresh-all">Tick all</button><button class="btn small" id="fresh-none">Untick all</button><button class="btn small" id="fresh-sites">Only animated websites</button></div>
+        <div style="max-height:420px;overflow:auto;border:1px solid var(--line, #e3e7ee);border-radius:8px">
+          <table class="table" style="width:100%"><thead><tr><th>Keep</th><th>Business</th><th>Animated website</th><th>Workspace</th><th>Status</th></tr></thead><tbody>
+          ${f.leads.map((l) => `<tr><td><input type="checkbox" data-keep="${l.id}" ${l.keep ? 'checked' : ''} aria-label="Keep ${esc(l.name)}"></td><td><b>${esc(l.name)}</b><div class="small muted">${esc(l.category || '')}${l.email ? ` · ${esc(l.email)}` : ''}</div></td><td>${l.site ? badge(l.site) : '-'}</td><td>${l.workspace ? badge(l.workspace) : '-'}</td><td>${esc(l.status)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No businesses.</td></tr>'}
+          </tbody></table></div>
+        <p id="fresh-sum" style="font-weight:600"></p>
+        <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fresh-chat"> Also clear the chat history (${f.totals.chat} messages)</label>
+        <label for="fresh-confirm" style="margin-top:10px">This cannot be undone. Type DELETE to confirm</label>
+        <input id="fresh-confirm" type="text" autocomplete="off" style="max-width:220px">
+        <button class="btn" id="fresh-go" style="margin-left:8px;background:var(--bad, #b42318);color:#fff;border-color:transparent" disabled>Delete the rest</button>`;
+      box.querySelectorAll('[data-keep]').forEach((c) => (c.onchange = sum));
+      const tick = (fn) => { box.querySelectorAll('[data-keep]').forEach((c) => (c.checked = fn(f.leads.find((l) => l.id === Number(c.dataset.keep))))); sum(); };
+      box.querySelector('#fresh-all').onclick = () => tick(() => true);
+      box.querySelector('#fresh-none').onclick = () => tick(() => false);
+      box.querySelector('#fresh-sites').onclick = () => tick((l) => l.keep);
+      const go = box.querySelector('#fresh-go');
+      box.querySelector('#fresh-confirm').oninput = (e) => { go.disabled = e.target.value.trim() !== 'DELETE'; };
+      go.onclick = async () => {
+        if (!confirm(`Delete everything except the ${kept().length} ticked businesses? This cannot be undone.`)) return;
+        go.disabled = true; go.textContent = 'Deleting…';
+        try {
+          const r = await api('/api/fresh', { method: 'POST', body: { keep: kept(), clearChat: box.querySelector('#fresh-chat').checked, confirm: 'DELETE' } });
+          const parts = Object.entries(r.deleted).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
+          box.innerHTML = `<div class="notice" style="margin-top:12px"><b>Done.</b> Kept ${r.kept} businesses. Deleted ${esc(parts.join(', ') || 'nothing')}.${typeof r.sheet === 'string' ? `<br>${esc(r.sheet)}` : r.sheet ? '<br>The Google Sheet task list was rewritten too.' : ''}</div>`;
+          loadCounts?.();
+        } catch (err) { toast(err.message); go.disabled = false; go.textContent = 'Delete the rest'; }
+      };
+      sum();
     };
   }
 
