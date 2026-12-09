@@ -313,7 +313,7 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
       const busy = w.status === 'Building';
       $view.innerHTML = `
         <div class="page-head"><div><h1>${esc(L.name)}</h1><p>${esc([L.category, L.address, L.email, L.phone].filter(Boolean).join(' · '))}</p></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-x="details">Business details and menu</button><a class="btn" href="#workspaces">All workspaces</a></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-x="details">Business details and menu</button><a class="btn" href="#workspaces">All workspaces</a><button class="btn" data-x="reset" style="color:var(--bad, #b42318)">Reset test activity</button></div></div>
         <div class="ws-steps">${STAGES.map((s, i) => `<span class="${i < step ? 'done' : i === step ? 'on' : ''}">${i + 1}. ${s}</span>`).join('')}</div>
 
         <div class="grid g2" style="align-items:start">
@@ -399,6 +399,16 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
       x('approve', () => confirm('Approve this plan? Arturs builds it now.') && run(async () => { await api(`/api/workspaces/${id}`, { method: 'PUT', body: settings() }); return post(`/api/workspaces/${id}/approve`); }, (t) => `${t.task_id}: Arturs is building it`, async () => { await refresh(); const timer = setInterval(async () => { if (parseHash().view !== 'workspace') return clearInterval(timer); await load(); if (w.status !== 'Building') { clearInterval(timer); draw(); toast('Built. Have a look.'); } }, 6000); }));
       x('final', () => run(() => post(`/api/workspaces/${id}/final`), 'Summary ready: copy it into Claude', async (r) => { await navigator.clipboard.writeText(r.text).catch(() => {}); await refresh(); }));
       x('publish', () => confirm(`Publish for ${L.name}? The demo notice goes and bookings${w.deliverables.ordering ? ' and orders' : ''} become real.`) && run(() => post(`/api/workspaces/${id}/publish`), 'Published', refresh));
+      x('reset', async () => {
+        try {
+          const r = await api(`/api/workspaces/${id}/reset`);
+          const list = [r.login ? 'the client login' : '', r.messages ? `${r.messages} messages in this workspace` : '', r.photos ? `${r.photos} photos the client uploaded` : '', r.details.length ? `the client's ${r.details.join(', ')}` : '', r.emails ? `${r.emails} emails with this business` : ''].filter(Boolean);
+          const typed = prompt(`Reset ${r.business} after testing?\n\nThis clears: ${list.join('; ') || 'nothing yet'}.\nThe website stays, with our words, menu, photos and contact details back. This cannot be undone.\n\nType RESET to confirm.`);
+          if (typed === null) return;
+          await post(`/api/workspaces/${id}/reset`, { confirm: typed.trim() });
+          toast('Reset done'); refresh();
+        } catch (err) { toast(err.message); }
+      });
       x('tables', () => { const n = Number(prompt('How many tables?', '10')); if (!n) return; const win = window.open('', '_blank'); win.document.write(`<title>QR codes</title><style>body{font-family:sans-serif;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:20px}div{text-align:center;border:1px dashed #999;padding:12px}img{width:160px}</style>${Array.from({ length: Math.min(n, 60) }, (_, i) => `<div><img src="/api/workspaces/${id}/qr.svg?t=${i + 1}"><br><b>${esc(L.name)}</b><br>Table ${i + 1}</div>`).join('')}`); });
       document.getElementById('ws-say').onsubmit = (e) => { e.preventDefault(); const t = document.getElementById('ws-msg').value.trim(); const toClient = document.getElementById('ws-toclient').checked; if (t) run(() => post(`/api/workspaces/${id}/message`, { text: t, toClient }), toClient ? 'Sent to the client and Arturs' : 'Noted for Arturs', refresh); };
       // The client's own login: only their project, drafts with our watermark, and this conversation.

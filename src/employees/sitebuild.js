@@ -91,6 +91,19 @@ export function applySiteText(spec, site = {}) {
   return { ...spec, aiCopy: base, aiName, business: b, copy };
 }
 
+/** The contact details as we found them (the map listing), in place of any the client gave. */
+export function originalContact(spec, lead) {
+  const b = { ...spec.business };
+  delete b.noAddress;
+  delete b.website;
+  Object.assign(b, {
+    address: lead.address, phone: String(lead.phone || '').split(/[;,]/)[0].trim(), email: String(lead.email || '').split(/[;,\s]/)[0].trim(),
+    hours: templateHours(parseHours(lead.hours)), hoursText: lead.hours || null, mapsUrl: MAPS(lead), socials: socials(lead),
+    handle: lead.instagram ? `@${String(lead.instagram).replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/[@/]/g, '')}` : '',
+  });
+  return { ...spec, business: b };
+}
+
 /** Puts the client's own contact details into a site's spec (phone, email, address, hours, links). */
 export function applyContact(spec, lead, contact = {}) {
   if (!contact || !Object.keys(contact).length) return spec;
