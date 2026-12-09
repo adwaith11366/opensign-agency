@@ -75,7 +75,8 @@ export async function sendDirect({ to, subject, text }) {
   if (!ADDRESS.test(String(to || ''))) throw new MailError('That email address does not look right.');
   if (mailScriptConfigured()) {
     // The script never sends one key twice; each login email gets its own.
-    const r = await callMailScript('send', { key: `9${Date.now()}`, to, subject, text });
+    // direct: the script sends it to this address even in its test mode (the Boss asked for this email).
+    const r = await callMailScript('send', { key: `9${Date.now()}`, to, subject, text, direct: true });
     return { to: r.to, test: Boolean(r.test) };
   }
   if (!process.env.MAIL_WEBHOOK_URL && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {

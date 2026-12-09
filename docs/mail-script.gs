@@ -50,13 +50,15 @@ function sentToday() {
 }
 
 // Sends one approved message. The same key never sends twice.
+// direct: a client's own login, which the Boss asked for; it goes to that address even in test mode.
 function sendClient(m) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const props = PropertiesService.getScriptProperties();
     const id = String(m.key).replace(/[^0-9]/g, '');
-    const key = (LIVE ? 'out-' : 'tst-') + id;
+    const real = LIVE || m.direct === true;
+    const key = (real ? 'out-' : 'tst-') + id;
     if (!id) throw new Error('missing key');
     const before = props.getProperty(key);
     if (before === 'started') throw new Error('this message may already have been sent; check your Sent folder');
@@ -64,8 +66,8 @@ function sendClient(m) {
     if (sentToday() >= DAILY_LIMIT) throw new Error('daily limit of ' + DAILY_LIMIT + ' client emails reached');
     const wanted = String(m.to || '').trim();
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i.test(wanted)) throw new Error('bad recipient address');
-    const to = LIVE ? wanted : boss();
-    const subject = (LIVE ? '' : '[TEST for ' + wanted + '] ') + String(m.subject).replace(/[\r\n]+/g, ' ').slice(0, 180);
+    const to = real ? wanted : boss();
+    const subject = (real ? '' : '[TEST for ' + wanted + '] ') + String(m.subject).replace(/[\r\n]+/g, ' ').slice(0, 180);
     const text = String(m.text || '').slice(0, 8000);
     if (!text) throw new Error('empty message');
     const opts = { name: 'OpenSign AI' };
@@ -83,7 +85,7 @@ function sendClient(m) {
     const sent = draft.send();
     const t = sent.getThread();
     t.addLabel(GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL));
-    const result = { to: to, test: !LIVE, threadId: t.getId(), messageId: sent.getId() };
+    const result = { to: to, test: !real, threadId: t.getId(), messageId: sent.getId() };
     props.setProperty(key, JSON.stringify(result));
     props.setProperty(dayKey(), String(sentToday() + 1));
     return result;

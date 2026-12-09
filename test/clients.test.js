@@ -211,6 +211,7 @@ test('a new login is emailed to the client straight away, and says so when it ca
     assert.deepEqual(r.emailed, { to: 'a1@example.com', test: false });
     const m = got.at(-1);
     assert.equal(m.action, 'send');
+    assert.equal(m.direct, true, 'a login goes to the client even while the script is in test mode');
     assert.equal(m.to, 'a1@example.com');
     assert.match(m.text, /https:\/\/agency\.example\/client/);
     assert.match(m.text, new RegExp(`Email: a1@example.com\\nPassword: ${r.password}`));
