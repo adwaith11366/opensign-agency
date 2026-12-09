@@ -29,7 +29,7 @@ import { ClientError, checkClient, clientAddPhoto, clientProfile, saveClientProf
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
-import { GROUPS, GROUP_OF, VIDEOS, addPhoto, addedPhotos, hideLibraryPhoto, libraryGroup, mediaFile, removePhoto } from '../photos/library.js';
+import { GROUPS, GROUP_OF, VIDEOS, addPhoto, addedPhotos, hideLibraryPhoto, libraryGroup, mediaByToken, mediaFile, mediaSrc, removePhoto } from '../photos/library.js';
 import { getDetails, saveDetails } from '../employees/sitebuild.js';
 import QRCode from 'qrcode';
 import { WorkspaceError, approveBuild, ensureWorkspace, finalTouch, getWorkspace, listOrders, listWorkspaces, placeOrder, proposePlan, publishWorkspace, say, setOrderStatus, updateWorkspace } from '../workflow/workspaces.js';
@@ -98,9 +98,10 @@ export function createApp() {
     res.setHeader('Access-Control-Allow-Origin', '*');
     next();
   }, express.static(resolve('templates/cinematic'), { maxAge: '1h', index: false, dotfiles: 'deny', extensions: false, setHeaders: (res, p) => { if (/\.(md|html)$/.test(p)) res.statusCode = 404; } }));
-  // Photos the Boss added: public, because demo sites show them.
+  // Photos: public at their long random address (sites show them); by number only for the signed-in Boss.
   app.get('/media/:id', (req, res) => {
-    const m = /^\d+$/.test(req.params.id) ? mediaFile(Number(req.params.id)) : null;
+    const key = req.params.id;
+    const m = /^\d+$/.test(key) ? (sessionUser(req) ? mediaFile(Number(key)) : null) : mediaByToken(key);
     if (!m) return res.status(404).send('Not found');
     if (m.url) return res.redirect(m.url);
     res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -360,7 +361,7 @@ export function createApp() {
       groupOf: GROUP_OF,
       library: group ? libraryGroup(group) : null,
       videos: VIDEOS.filter((v) => !group || v.group === group || (group === 'restaurant' && ['restaurant', 'pasta', 'pizza', 'burger', 'asian', 'kebab'].includes(v.group)) || (group === 'fastfood' && ['pizza', 'burger', 'kebab'].includes(v.group))),
-      added: leadId ? addedPhotos({ leadId }) : group ? addedPhotos({ group }) : db.prepare("SELECT m.id, m.role, m.alt, m.source, m.licence, m.lead_id, m.group_key, m.url, m.created_at, l.name AS lead_name FROM media m LEFT JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'photo' ORDER BY m.id DESC LIMIT 300").all().map((r) => ({ ...r, src: r.url || `/media/${r.id}` })),
+      added: leadId ? addedPhotos({ leadId }) : group ? addedPhotos({ group }) : db.prepare("SELECT m.id, m.token, m.role, m.alt, m.source, m.licence, m.lead_id, m.group_key, m.url, m.created_at, l.name AS lead_name FROM media m LEFT JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'photo' ORDER BY m.id DESC LIMIT 300").all().map((r) => ({ ...r, src: mediaSrc(r) })),
     });
   }));
   app.post('/api/photos', wrap((req, res) => {

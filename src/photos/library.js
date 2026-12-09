@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 // The photo library: free Unsplash photos per kind of business (src/photos/unsplash.json, with each
 // photographer's name), plus the photos the Boss adds in the dashboard. Every site picks its own set,
 // preferring the business's own photos, then photos the Boss added for that kind, then the library.
@@ -81,9 +82,9 @@ export function libraryGroup(group) {
 /** Photos the Boss added: for one business, or for a kind of business. */
 export function addedPhotos({ leadId = null, group = null } = {}) {
   const rows = leadId
-    ? db.prepare("SELECT id, role, alt, source, licence, focus, lead_id, group_key, url, created_at FROM media WHERE kind = 'photo' AND lead_id = ? ORDER BY id").all(leadId)
-    : db.prepare("SELECT id, role, alt, source, licence, focus, lead_id, group_key, url, created_at FROM media WHERE kind = 'photo' AND lead_id IS NULL AND group_key = ? ORDER BY id").all(group);
-  return rows.map((r) => ({ ...r, src: r.url || `/media/${r.id}`, by: r.source, focus: r.focus ? JSON.parse(r.focus) : null }));
+    ? db.prepare("SELECT id, token, role, alt, source, licence, focus, lead_id, group_key, url, created_at FROM media WHERE kind = 'photo' AND lead_id = ? ORDER BY id").all(leadId)
+    : db.prepare("SELECT id, token, role, alt, source, licence, focus, lead_id, group_key, url, created_at FROM media WHERE kind = 'photo' AND lead_id IS NULL AND group_key = ? ORDER BY id").all(group);
+  return rows.map((r) => ({ ...r, src: mediaSrc(r), by: r.source, focus: r.focus ? JSON.parse(r.focus) : null }));
 }
 
 const usage = () => {
@@ -181,14 +182,45 @@ export function addPhoto({ leadId = null, group = null, role = 'photo', dataUrl 
   } else if (!/^https:\/\/\S+$/i.test(url || '')) throw new Error('Give an image file or an https web address.');
   if (role === 'video' && (dataUrl || !/\.(mp4|webm)(\?|$)/i.test(url || ''))) throw new Error('A video must be a web address ending in .mp4 or .webm.');
   if (!String(source).trim()) throw new Error('Say where the photo comes from (for example: from the owner, or the web address of its page).');
-  const res = db.prepare('INSERT INTO media(kind, role, lead_id, group_key, mime, data, url, alt, source, licence, focus, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run('photo', ['hero', 'video', 'menu', 'interior', 'seating', 'exterior', 'logo'].includes(role) ? role : 'photo', leadId, leadId ? null : group, mime, data, dataUrl ? null : url, String(alt).slice(0, 200), String(source).slice(0, 300), String(licence || 'permission from the owner').slice(0, 200), focus ? JSON.stringify(focus) : null, nowIso());
+  const res = db.prepare('INSERT INTO media(kind, token, role, lead_id, group_key, mime, data, url, alt, source, licence, focus, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run('photo', newToken(), ['hero', 'video', 'menu', 'interior', 'seating', 'exterior', 'logo'].includes(role) ? role : 'photo', leadId, leadId ? null : group, mime, data, dataUrl ? null : url, String(alt).slice(0, 200), String(source).slice(0, 300), String(licence || 'permission from the owner').slice(0, 200), focus ? JSON.stringify(focus) : null, nowIso());
   return Number(res.lastInsertRowid);
 }
 
 export const removePhoto = (id) => db.prepare("DELETE FROM media WHERE id = ? AND kind = 'photo'").run(id).changes;
 export const hideLibraryPhoto = (id, hide = true) => (hide ? db.prepare("INSERT INTO media(kind, ref, created_at) VALUES('hidden', ?, ?)").run(id, nowIso()) : db.prepare("DELETE FROM media WHERE kind = 'hidden' AND ref = ?").run(id)).changes;
 export const mediaFile = (id) => db.prepare("SELECT mime, data, url FROM media WHERE id = ? AND kind = 'photo'").get(id) ?? null;
+export const mediaByToken = (token) => (/^[0-9a-f]{32}$/.test(token) ? db.prepare("SELECT mime, data, url FROM media WHERE token = ? AND kind = 'photo'").get(token) ?? null : null);
+
+// ---------- private photo addresses ----------
+const newToken = () => randomBytes(16).toString('hex');
+/** A photo's address: its own web address, or /media/ and a long random token (never its number). */
+export const mediaSrc = (m) => m.url || `/media/${m.token || ensureToken(m.id)}`;
+function ensureToken(id) {
+  const t = newToken();
+  db.prepare('UPDATE media SET token = ? WHERE id = ? AND token IS NULL').run(t, id);
+  return db.prepare('SELECT token FROM media WHERE id = ?').get(id).token;
+}
+
+/**
+ * Once: gives every stored photo a token and rewrites the old numbered addresses (/media/12) in every site
+ * record and page (stored copies and the files on disk), so live sites keep their photos. Safe to run again.
+ */
+export function upgradeMediaAddresses(writeDisk = () => {}) {
+  for (const r of db.prepare("SELECT id FROM media WHERE kind = 'photo' AND token IS NULL").all()) ensureToken(r.id);
+  const tokens = new Map(db.prepare("SELECT id, token FROM media WHERE kind = 'photo'").all().map((r) => [String(r.id), r.token]));
+  const swap = (text) => String(text).replace(/\/media\/(\d+)(?![0-9A-Za-z])/g, (all, id) => (tokens.has(id) ? `/media/${tokens.get(id)}` : all));
+  let n = 0;
+  for (const o of db.prepare("SELECT id, body FROM outputs WHERE body LIKE '%/media/%'").all()) {
+    const next = swap(o.body);
+    if (next !== o.body) { db.prepare('UPDATE outputs SET body = ? WHERE id = ?').run(next, o.id); n++; }
+  }
+  for (const f of db.prepare("SELECT path, content FROM files WHERE content LIKE '%/media/%'").all()) {
+    const next = swap(f.content);
+    if (next !== f.content) { db.prepare('UPDATE files SET content = ? WHERE path = ?').run(next, f.path); writeDisk(f.path, next); n++; }
+  }
+  return n;
+}
 
 /**
  * Puts a photo of the right dish or service on each signature panel and menu item ("Margherita" gets pizza,

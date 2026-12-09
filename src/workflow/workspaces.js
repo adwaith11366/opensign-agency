@@ -8,6 +8,7 @@ import { db, nowIso } from '../db/index.js';
 import { addOutput, editOutput, getLead, getOutput, setOutputStatus, updateLead } from '../db/records.js';
 import { PAIRINGS, contrast, fitColour, makeBrand } from '../employees/brand.js';
 import { hasPhotoFor } from '../photos/dishes.js';
+import { mediaSrc } from '../photos/library.js';
 import { DEFAULT_ORDER, SECTION_NAMES, renderCinematic } from '../employees/cinematic.js';
 import { SITES_DIR, outreachLanguage, writeFile } from '../employees/common.js';
 import { withoutKit } from '../employees/kit.js';
@@ -61,7 +62,7 @@ function clientMail(leadId) {
 const briefs = (leadId) => db.prepare("SELECT body, created_at FROM outputs WHERE lead_id = ? AND kind = 'brief' ORDER BY id DESC").all(leadId).map((b) => ({ at: b.created_at, ...parse(b.body, {}) }));
 
 export function materials(leadId) {
-  return db.prepare("SELECT id, role, alt, source, licence, url, created_at FROM media WHERE kind = 'photo' AND lead_id = ? ORDER BY id").all(leadId).map((m) => ({ ...m, src: m.url || `/media/${m.id}` }));
+  return db.prepare("SELECT id, token, role, alt, source, licence, url, created_at FROM media WHERE kind = 'photo' AND lead_id = ? ORDER BY id").all(leadId).map((m) => ({ ...m, src: mediaSrc(m) }));
 }
 
 export function getWorkspace(id) {
