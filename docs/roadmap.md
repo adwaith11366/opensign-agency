@@ -1,0 +1,99 @@
+# OpenSign AI: plan and progress
+
+Last updated 9 December 2026. This file is where the plan lives between work sessions: what is built, what was
+decided, what is next, and what the Boss still has to decide or set up.
+
+## How we work
+
+- Talk the plan through first. Nothing is built until the Boss says "start" for that item.
+- Every change is tested, pushed to `main`, and listed here.
+- Render does not deploy by itself (`autoDeploy: false`). The Boss deploys everything together at the end with
+  Manual Deploy → Deploy latest commit (deploy before any real client gets a login or uploads photos).
+
+## Rules agreed
+
+- Emails that wait for the Boss's approval: the first email with the demo website, the follow-up, and the
+  "your website is finished" email. Everything else goes out by itself: booking emails to restaurants and
+  guests, client login emails, and system messages.
+- Agents ask before they improvise: when a photo, fact or detail is missing, Arturs asks the client and changes
+  nothing until they answer or upload it.
+- The Google Sheet's Company mail tab keeps the full email text (the Boss wants it). Keep the Sheet shared
+  with nobody but the Boss (and the agency's service account).
+- The client profile has no VAT number.
+
+## Built (newest first, all on main)
+
+| Commit | What |
+| --- | --- |
+| 875ac2c | Bookings: checks, restaurant Confirm/Decline by email, guest emails, client Bookings tab and settings, Boss Bookings page, GDPR deletion, Brevo email service |
+| f5b005c | "Your website is finished" email on Publish, waiting in Approvals |
+| eb7ca7f | Privacy: photos at long random addresses; numbered addresses only for the Boss |
+| 0647426, a1dfe13 | Client profile (no VAT) |
+| e7013f7 | Reset a workspace after testing |
+| e7c011d | Arturs asks before improvising; upload missing photos in the chat; logos on sites |
+| 97906b4 | Client "My business" dashboard: name and words, menu, photos, contact details |
+| 81fe6ac | Fix of the client's website preview on Render |
+| abc00bc | Live studio: the client's site in their page, a welcome, live changes by Arturs |
+| b777df1, 0a9c0a3 | Client login emailed straight away |
+| c8500b7 | Start fresh: clear old work, keep businesses with animated websites |
+| c6b6816 | Email logins, removable details, corner watermark, phone menu |
+
+## Next: custom domains (planned, not started; wait for "start")
+
+Goal: each client's site opens at its own address (abele.lv, www.abele.lv).
+
+1. The client (or the Boss) buys the domain from a registrar for .lv addresses.
+2. In the client workspace, a "Website address" section: they type the domain.
+3. The agency shows the two DNS records to add (www → the Render service; the bare domain → Render's address),
+   with copy buttons.
+4. "Check now", and an automatic check every 15 minutes, with a plain message of what is right or wrong.
+5. When the records are right, the agency adds the domain to the Render service through Render's API; Render
+   issues the free HTTPS certificate.
+6. The agency opens https://the-domain to confirm the right site loads, then marks it live.
+7. The client gets an automatic email ("Your website is now at abele.lv"); the workspace notes it.
+
+Once live: the domain shows that client's site (menu page, bookings and chatbot work there); /sites/<slug>/
+redirects to the domain; QR codes, the finished email and booking emails use it; the Boss pages and client
+sign-in never open on a client's domain. Arturs sets a domain up when a client asks in the chat (asks first if
+they have no domain yet). The Boss sees each domain's status in the workspace and can add or check one.
+Oskars's monthly check also checks live domains.
+
+Needs from the Boss: a Render API key and the service ID (without them, step 5 is done by hand in Render).
+Check Render's limit on custom domains per plan.
+
+## After that (order agreed)
+
+1. Arturs sets up bookings or a domain when a client asks in the chat, and asks first if anything is missing.
+2. Payments (Stripe Checkout at draft approval), after the pricing decisions below.
+3. Running it alone: tests before each deploy (GitHub Actions), error alerts in the daily brief, nightly
+   encrypted database backups, Oskars checks domains and certificates.
+4. GDPR tools: a privacy notice on each client site from their profile; "export or delete one guest's data" in
+   the Boss screen.
+
+## Decisions the Boss still has to make
+
+1. Pricing model: setup fee + monthly subscription (suggested), one-time only, or both as options.
+2. Plans and prices (for example basic: site, hosting, monthly check, dashboard; fuller: plus QR menu with
+   ordering, bookings, chatbot). Check what two or three Riga agencies charge first.
+3. How clients pay: card through Stripe, bank-transfer invoices, or both.
+4. When they pay: suggested at draft approval, before the site goes live.
+5. Minimum term (for example 12 months) or a discount for a year upfront.
+6. What happens when payments stop (reminder, grace period, then offline), written in the terms.
+7. Who buys domains: the client (suggested) or the agency.
+8. How long bookings are kept by default (now 180 days; each restaurant can change it).
+
+## Only the Boss can do
+
+1. Render: move to a paid, always-on plan; create an API key (for domains).
+2. Brevo: an account at brevo.com, a verified sender address; add BREVO_API_KEY and MAIL_FROM_EMAIL on Render
+   (until then booking emails go through the Gmail script, which allows only a few a day).
+3. Turso: check the database region; choose an EU region.
+4. Stripe account, once pricing is decided.
+5. A free uptime monitor (for example UptimeRobot).
+6. A lawyer who knows GDPR in Latvia checks, once: client terms, the data processing agreement, the privacy
+   notice template.
+7. Groq (the AI) is a US company: check its data terms, or keep guests' personal data out of the AI.
+8. Laristita clean-up: "Reset test activity" in its workspace; delete the test login emails in Gmail; rebuild
+   its look on the Websites page if wanted.
+9. A Google Business Profile for each client once their domain is live.
+10. Update the Gmail script (done): login emails go to the client even in test mode (`m.direct`).
