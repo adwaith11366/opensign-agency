@@ -206,7 +206,8 @@ export function createApp() {
     res.setHeader('Content-Security-Policy', "sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'");
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Cache-Control', 'no-store');
-    if (!sendDemo(file, req, res)) res.sendFile(file);
+    // The data folder may be given as a relative path (./data on Render); sendFile needs a full one.
+    if (!sendDemo(file, req, res)) res.sendFile(resolve(file));
   });
 
   app.use(['/app', '/files', '/api'], requireBoss);

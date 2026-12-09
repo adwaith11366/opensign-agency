@@ -95,3 +95,12 @@ test('a change that stopped half-way (server restarted) does not block the next 
   db.prepare('UPDATE workspaces SET extra = ? WHERE id = ?').run(JSON.stringify({ ...extra, live: { state: 'working', at: new Date(Date.now() - 3600e3).toISOString(), steps: [] } }), w.id);
   assert.equal(studio.liveState(w.id).state, 'failed');
 });
+
+test('a draft that already carries the watermark opens in the preview too', async () => {
+  const { demoGuard } = await import('../src/employees/watermark.js');
+  writeFile(join(SITES_DIR, 'laristita'), 'index.html', `<html><head><meta name="robots" content="noindex, nofollow"><title>Laristita</title></head><body><h1>Built with its mark</h1>${demoGuard({ host: 'agency.example', business: 'Laristita' })}</body></html>`);
+  const go = await signIn();
+  const r = await go('/client/preview/website');
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /Built with its mark/);
+});
