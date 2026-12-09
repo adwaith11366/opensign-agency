@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { demoGuard, withoutOldGuard } from '../employees/watermark.js';
 import { FreshError, freshPreview, rewriteLedger, startFresh } from '../workflow/fresh.js';
 import { ResetError, resetPreview, resetWorkspace } from '../workflow/reset.js';
+import { draftFinishedMessage } from '../workflow/finished.js';
 import { join, resolve } from 'node:path';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
@@ -420,7 +421,13 @@ export function createApp() {
   app.post('/api/workspaces/:id/plan', wrap(async (req, res) => res.json(await proposePlan(Number(req.params.id)))));
   app.post('/api/workspaces/:id/approve', wrap((req, res) => res.json(approveBuild(Number(req.params.id)))));
   app.post('/api/workspaces/:id/final', wrap((req, res) => res.json(finalTouch(Number(req.params.id)))));
-  app.post('/api/workspaces/:id/publish', wrap((req, res) => res.json(publishWorkspace(Number(req.params.id)))));
+  // Publishing also writes the "your website is finished" email, which waits in Approvals.
+  app.post('/api/workspaces/:id/publish', wrap((req, res) => {
+    const w = publishWorkspace(Number(req.params.id));
+    const mail = draftFinishedMessage(w.id);
+    if (mail) say(w.id, 'Janis', 'I wrote the "your website is finished" email. It waits in Approvals for you.');
+    res.json(w);
+  }));
   // The QR code for the client's menu (a table number makes a code for that table).
   app.get('/api/workspaces/:id/qr.svg', wrap(async (req, res) => {
     const w = getWorkspace(Number(req.params.id));

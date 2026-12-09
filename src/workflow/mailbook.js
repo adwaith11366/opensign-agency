@@ -6,7 +6,7 @@ import { SENDABLE, parseMessage, recipientFor } from './mailbox.js';
 import { leadsOf } from './packages.js';
 import { listTasks } from './tasks.js';
 
-const KIND = { outreach: 'First email', followup: 'Follow-up email', reply: 'Our reply', demo_message: 'Demo email' };
+const KIND = { outreach: 'First email', followup: 'Follow-up email', reply: 'Our reply', demo_message: 'Demo email', finished_message: 'Website finished' };
 
 export function mailbook() {
   const real = new Map(db.prepare('SELECT * FROM sent_messages').all().map((s) => [s.output_id, s]));

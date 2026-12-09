@@ -12,7 +12,7 @@ export class ResetError extends Error {}
 
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 const CLIENT_PHOTO = 'Uploaded by the owner in their workspace';
-const MAIL_KINDS = ['outreach', 'followup', 'reply', 'demo_message', 'message'];
+const MAIL_KINDS = ['outreach', 'followup', 'reply', 'demo_message', 'finished_message', 'message'];
 
 /** What a reset would clear, counted, for the Boss to see first. */
 export function resetPreview(workspaceId) {
