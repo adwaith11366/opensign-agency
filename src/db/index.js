@@ -258,6 +258,8 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('workspace_messages') WHERE nam
 // Clients sign in with their email (older logins keep their username too).
 if (!db.prepare("SELECT 1 FROM pragma_table_info('client_accounts') WHERE name = 'email'").get()) db.exec('ALTER TABLE client_accounts ADD COLUMN email TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS client_accounts_email ON client_accounts(email)');
+// The client's own profile (name, role, how to reach them, company and billing details), as JSON.
+if (!db.prepare("SELECT 1 FROM pragma_table_info('client_accounts') WHERE name = 'profile'").get()) db.exec('ALTER TABLE client_accounts ADD COLUMN profile TEXT');
 
 export const nowIso = () => new Date().toISOString();
 

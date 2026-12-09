@@ -91,6 +91,16 @@
   .saved { color: #1d6b43; font-size: 13px; }
   .err-t { color: #b42318; font-size: 13px; }
   @media (max-width: 760px) { .words-grid, .up-row { grid-template-columns: 1fr; } .sig-grid { grid-template-columns: 1fr 1fr; } .menu-item { grid-template-columns: 1fr 80px; } .menu-item .desc { grid-column: 1 / -1; order: 3; } }
+  /* My profile. */
+  .profile-card { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .profile-card .avatar { width: 48px; height: 48px; font-size: 18px; }
+  .profile-sum { flex: 1; min-width: 220px; }
+  .profile-sum .small { margin-top: 2px; }
+  .pf-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 14px; }
+  .pf-grid input, .pf-grid select { width: 100%; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; box-sizing: border-box; }
+  .pf-sec { margin: 16px 0 4px; font-size: 15px; }
+  .setup { border: 2px solid #0a6c96; }
+  @media (max-width: 760px) { .pf-grid { grid-template-columns: 1fr; } }
   .field-x { display: flex; gap: 6px; align-items: center; }
   .field-x input { flex: 1; min-width: 0; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; }
   .field-x button { border: 1px solid #cfd6e0; background: #fff; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #b42318; white-space: nowrap; }
@@ -118,7 +128,7 @@ async function call(path, body) {
   if (!res.ok) throw new Error(data.error || 'Something went wrong');
   return data;
 }
-let size = 'desktop', poll = null, tab = 'words', content = null, menuEdit = null;
+let profileOpen = false, size = 'desktop', poll = null, tab = 'words', content = null, menuEdit = null;
 function draw(p) {
   const y = window.scrollY;
   const step = p.stages.indexOf(p.status);
@@ -132,6 +142,7 @@ function draw(p) {
       <div class="steps">${p.stages.map((s, i) => `<span class="${i < step ? 'done' : i === step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('')}</div>
       <p style="margin:8px 0 0">${esc(p.now)}</p>
     </div>
+    ${profileHtml(p)}
     <div class="studio">
       <div class="panel stage">
         <div class="stage-bar"><h3>Your website</h3>
@@ -195,6 +206,7 @@ function draw(p) {
       </div>
     </div>`;
   window.scrollTo(0, y);
+  wireProfile(p);
   // My business tabs.
   document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => {
     tab = b.dataset.tab;
@@ -255,7 +267,7 @@ function draw(p) {
   document.querySelectorAll('[data-clear]').forEach((b) => (b.onclick = () => { const i = document.getElementById(`d-${b.dataset.clear}`); i.value = ''; i.placeholder = 'Will be removed when you save'; b.disabled = true; }));
   document.querySelectorAll('.field-x input').forEach((i) => (i.oninput = () => { i.nextElementSibling.disabled = !i.value.trim(); }));
   document.getElementById('show-hours').onchange = (e) => document.querySelector('.hours').classList.toggle('is-off', !e.target.checked);
-  document.getElementById('who').textContent = p.signedInAs || '';
+  if (!p.profile) document.getElementById('who').textContent = p.signedInAs || '';
   document.getElementById('det').onsubmit = async (e) => {
     e.preventDefault();
     const said = document.getElementById('det-said');
@@ -268,6 +280,62 @@ function draw(p) {
   const ok = document.getElementById('approve');
   if (ok) ok.onclick = async () => { if (confirm('Tell the team you are happy with this draft?')) draw(await call('/api/client/approve', {})); };
 }
+// ---------- My profile ----------
+const ROLES = ['Owner', 'Co-owner', 'Manager', 'Marketing', 'Staff', 'Other'];
+const WAYS = { email: 'Email', phone: 'Phone call', whatsapp: 'WhatsApp' };
+const LANGS = ['English', 'Latvian', 'Russian'];
+const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+function profileHtml(p) {
+  const pf = p.profile, editing = !pf || profileOpen, co = pf?.company || {};
+  const v = (k) => esc(pf?.[k] || ''), cv = (k) => esc(co[k] || '');
+  const form = `<form id="pf">
+      <div class="pf-sec"><b>About you</b></div>
+      <div class="pf-grid">
+        <div><label for="pf-name">Your name *</label><input id="pf-name" required maxlength="80" value="${v('fullName')}" placeholder="First and last name" autocomplete="name"></div>
+        <div><label for="pf-role">Your role</label><select id="pf-role">${ROLES.map((r) => `<option ${pf?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+        <div><label for="pf-lang">Language you prefer</label><select id="pf-lang">${LANGS.map((l) => `<option ${pf?.language === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div><label for="pf-phone">Phone</label><input id="pf-phone" type="tel" maxlength="30" value="${v('phone')}" placeholder="+371 2000 0000" autocomplete="tel"></div>
+        <div><label for="pf-email">Email for messages</label><input id="pf-email" type="email" maxlength="120" value="${v('contactEmail')}" placeholder="${esc(p.signedInAs)}" autocomplete="email"></div>
+        <div><label for="pf-pref">Best way to reach you</label><select id="pf-pref">${Object.entries(WAYS).map(([k, l]) => `<option value="${k}" ${pf?.preferred === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      </div>
+      <div class="pf-sec"><b>Your company</b> <span class="small muted">(optional now; needed for invoices later)</span></div>
+      <div class="pf-grid">
+        <div><label for="pf-legal">Company name</label><input id="pf-legal" maxlength="120" value="${cv('legalName')}" placeholder="SIA Example" autocomplete="organization"></div>
+        <div><label for="pf-reg">Registration number</label><input id="pf-reg" maxlength="30" value="${cv('regNumber')}" placeholder="40003000000"></div>
+        <div><label for="pf-vat">VAT number</label><input id="pf-vat" maxlength="20" value="${cv('vatNumber')}" placeholder="LV40003000000"></div>
+        <div><label for="pf-street">Billing address</label><input id="pf-street" maxlength="120" value="${cv('street')}" placeholder="Street and number" autocomplete="street-address"></div>
+        <div><label for="pf-city">City</label><input id="pf-city" maxlength="60" value="${cv('city')}" placeholder="Rīga" autocomplete="address-level2"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label for="pf-post">Postcode</label><input id="pf-post" maxlength="15" value="${cv('postcode')}" placeholder="LV-1010" autocomplete="postal-code"></div><div><label for="pf-country">Country</label><input id="pf-country" maxlength="60" value="${esc(co.country || 'Latvia')}" autocomplete="country-name"></div></div>
+      </div>
+      <div style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary">${pf ? 'Save profile' : 'Save and continue'}</button>${pf ? '<button type="button" class="btn" id="pf-cancel">Cancel</button>' : ''}<span id="pf-said"></span></div>
+    </form>`;
+  if (!pf) return `<div class="panel setup" style="margin-top:14px"><h3 style="margin:0">Welcome! First, set up your profile</h3><p class="small muted" style="margin:4px 0 0">So we know who we are working with and how to reach you. You can change it any time, and you will see it here whenever you sign in.</p>${form}</div>`;
+  const line = [pf.role, pf.phone, `prefers ${{ email: 'email', phone: 'a phone call', whatsapp: 'WhatsApp' }[pf.preferred] || 'email'}`, pf.language].filter(Boolean).join(' · ');
+  const company = [co.legalName, co.regNumber && `reg. ${co.regNumber}`, co.vatNumber && `VAT ${co.vatNumber}`, [co.street, co.city, co.postcode].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+  return `<div class="panel" style="margin-top:14px"><div class="profile-card"><div class="avatar">${esc(initials(pf.fullName))}</div><div class="profile-sum"><b>${esc(pf.fullName)}</b><div class="small muted">${esc(line)}</div><div class="small muted">${esc(company || 'No company details yet')}</div></div>${editing ? '' : '<button class="btn" id="pf-edit">Edit profile</button>'}</div>${editing ? form : ''}</div>`;
+}
+function wireProfile(p) {
+  if (p.profile) document.getElementById('who').textContent = `Hello, ${p.profile.fullName.split(' ')[0]}`;
+  const edit = document.getElementById('pf-edit');
+  if (edit) edit.onclick = () => { profileOpen = true; draw(p); };
+  const cancel = document.getElementById('pf-cancel');
+  if (cancel) cancel.onclick = () => { profileOpen = false; draw(p); };
+  const form = document.getElementById('pf');
+  if (!form) return;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const val = (id) => document.getElementById(id).value;
+    const said = document.getElementById('pf-said');
+    try {
+      note(said, 'Saving…');
+      await call('/api/client/profile', { fullName: val('pf-name'), role: val('pf-role'), language: val('pf-lang'), phone: val('pf-phone'), contactEmail: val('pf-email'), preferred: val('pf-pref'),
+        company: { legalName: val('pf-legal'), regNumber: val('pf-reg'), vatNumber: val('pf-vat'), street: val('pf-street'), city: val('pf-city'), postcode: val('pf-post'), country: val('pf-country') } });
+      profileOpen = false;
+      draw(await call('/api/client/project'));
+    } catch (err) { note(said, err.message, true); }
+  };
+}
+
 // ---------- My business ----------
 const reloadSite = () => { const f = document.getElementById('site'); if (f) f.src = `/client/preview/website?v=${Date.now()}`; };
 function note(el, text, bad = false) { el.className = bad ? 'err-t' : 'saved'; el.textContent = text; }

@@ -231,3 +231,28 @@ test('a new login is emailed to the client straight away, and says so when it ca
     script.close();
   }
 });
+
+test('the client sets up a profile once; it is there at every sign-in, and the Boss sees it', async () => {
+  const { email, password } = cl.createClientLogin(wa.id);
+  const go = async () => {
+    const { cookie } = await login(email, password);
+    return (path, body) => fetch(base + path, body ? { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { cookie } });
+  };
+  let req = await go();
+  assert.equal((await (await req('/api/client/project')).json()).profile, null, 'nothing until they set it up');
+  assert.equal((await req('/api/client/profile', { fullName: 'A' })).status, 400, 'a name is needed');
+  assert.equal((await req('/api/client/profile', { fullName: 'Anna Bērziņa', preferred: 'whatsapp' })).status, 400, 'WhatsApp needs a phone number');
+  assert.equal((await req('/api/client/profile', { fullName: 'Anna Bērziņa', company: { vatNumber: '12' } })).status, 400);
+  const r = await req('/api/client/profile', { fullName: 'Anna Bērziņa', role: 'Owner', phone: '+371 2000 1234', preferred: 'whatsapp', language: 'Latvian', company: { legalName: 'SIA Ābele', regNumber: '40003000000', vatNumber: 'lv 40003000000', city: 'Rīga' } });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).profile.company.vatNumber, 'LV40003000000');
+  // Signed out and in again: still there.
+  req = await go();
+  const p = await (await req('/api/client/project')).json();
+  assert.equal(p.profile.fullName, 'Anna Bērziņa');
+  assert.equal(p.profile.company.country, 'Latvia');
+  assert.equal(cl.clientLoginInfo(wa.id).profile.preferred, 'whatsapp', 'the Boss sees it');
+  assert.ok(ws.getWorkspace(wa.id).messages.some((m) => /Set up their profile: Anna Bērziņa, owner, SIA Ābele/.test(m.text)));
+  await req('/api/client/profile', { fullName: 'Anna Bērziņa', role: 'Manager' });
+  assert.ok(ws.getWorkspace(wa.id).messages.some((m) => /Updated their profile/.test(m.text)));
+});

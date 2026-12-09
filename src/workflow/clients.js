@@ -30,10 +30,58 @@ const firstEmail = (s) => normEmail(String(s || '').split(/[;,\s]/).find((x) => 
 
 const account = (workspaceId) => db.prepare('SELECT * FROM client_accounts WHERE workspace_id = ?').get(workspaceId) ?? null;
 
-/** What the Boss sees about a client's login (never the password). */
+/** What the Boss sees about a client's login (never the password), with the profile they set up. */
 export function clientLoginInfo(workspaceId) {
   const a = account(workspaceId);
-  return a ? { email: a.email || '', username: a.username, created_at: a.created_at, last_login: a.last_login, on: !a.disabled } : null;
+  return a ? { email: a.email || '', username: a.username, created_at: a.created_at, last_login: a.last_login, on: !a.disabled, profile: profileOf(a) } : null;
+}
+
+// ---------- the client's profile ----------
+export const ROLES_OF_CLIENT = ['Owner', 'Co-owner', 'Manager', 'Marketing', 'Staff', 'Other'];
+export const CONTACT_WAYS = { email: 'Email', phone: 'Phone call', whatsapp: 'WhatsApp' };
+export const LANGUAGES = ['English', 'Latvian', 'Russian'];
+const profileOf = (a) => { try { return JSON.parse(a?.profile || 'null'); } catch { return null; } };
+
+/** Their profile, checked: what is required, what must look right. Company and billing details are optional. */
+export function cleanProfile(p = {}) {
+  const one = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const fullName = one(p.fullName, 80);
+  if (fullName.length < 2) throw new ClientError('Write your name.');
+  const role = ROLES_OF_CLIENT.includes(p.role) ? p.role : 'Owner';
+  const phone = one(p.phone, 30);
+  if (phone && (!/^\+?[\d\s()./-]{6,}$/.test(phone) || phone.replace(/\D/g, '').length < 6)) throw new ClientError('Write the phone number with digits, for example +371 2000 0000.');
+  const contactEmail = one(p.contactEmail, 120).toLowerCase();
+  if (contactEmail && !EMAIL.test(contactEmail)) throw new ClientError('That email address does not look right.');
+  const preferred = CONTACT_WAYS[p.preferred] ? p.preferred : 'email';
+  if (preferred !== 'email' && !phone) throw new ClientError(`Add your phone number, so we can reach you by ${CONTACT_WAYS[preferred].toLowerCase()}.`);
+  const language = LANGUAGES.includes(p.language) ? p.language : 'English';
+  const c = p.company || {};
+  const vat = one(c.vatNumber, 20).toUpperCase().replace(/\s+/g, '');
+  if (vat && !/^[A-Z]{2}[A-Z0-9]{2,13}$/.test(vat)) throw new ClientError('Write the VAT number with its country letters, for example LV40003000000.');
+  const reg = one(c.regNumber, 30);
+  if (reg && !/^[A-Za-z0-9 ./-]{3,30}$/.test(reg)) throw new ClientError('The registration number should be letters and digits, for example 40003000000.');
+  const company = { legalName: one(c.legalName, 120), regNumber: reg, vatNumber: vat, street: one(c.street, 120), city: one(c.city, 60), postcode: one(c.postcode, 15), country: one(c.country, 60) || 'Latvia' };
+  return { fullName, role, phone, contactEmail, preferred, language, company, updatedAt: nowIso() };
+}
+
+/** The signed-in client's profile (null until they set it up), with the choices the form offers. */
+export function clientProfile(accountId) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  const a = db.prepare('SELECT * FROM client_accounts WHERE id = ?').get(me.id);
+  return { profile: profileOf(a), loginEmail: a.email || '', roles: ROLES_OF_CLIENT, contactWays: CONTACT_WAYS, languages: LANGUAGES };
+}
+
+/** The client sets up or changes their profile. The team sees that they did. */
+export function saveClientProfile(accountId, body = {}) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  const a = db.prepare('SELECT * FROM client_accounts WHERE id = ?').get(me.id);
+  const first = !profileOf(a);
+  const p = cleanProfile(body);
+  db.prepare('UPDATE client_accounts SET profile = ? WHERE id = ?').run(JSON.stringify(p), me.id);
+  say(me.workspaceId, 'Client', first ? `Set up their profile: ${p.fullName}, ${p.role.toLowerCase()}${p.company.legalName ? `, ${p.company.legalName}` : ''}.` : `Updated their profile (${p.fullName}).`, 'client');
+  return clientProfile(accountId);
 }
 
 /** The email a client signs in with: checked, and not used by another client's login. */
@@ -129,6 +177,8 @@ export function clientProject(accountId) {
     business: w.lead.name,
     username: me.username,
     signedInAs: me.email || me.username,
+    // Their profile: set up once, shown again at every sign-in.
+    profile: profileOf(db.prepare('SELECT profile FROM client_accounts WHERE id = ?').get(me.id)),
     status: w.status,
     stages: STAGES,
     now: STAGE_TEXT[w.status] || '',
