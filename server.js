@@ -3,6 +3,7 @@
 import './src/lib/env.js';
 import { restoreFiles } from './src/employees/common.js';
 import { upgradeMediaAddresses } from './src/photos/library.js';
+import { purgeOldBookings } from './src/workflow/bookings.js';
 import { createApp } from './src/server/app.js';
 import { startWorker } from './src/workflow/worker.js';
 import { maybeSendScheduledBrief } from './src/reports/brief-service.js';
@@ -29,6 +30,10 @@ app.listen(port, process.env.HOST || '127.0.0.1', async () => {
   const waiting = retryUnsynced();
   if (waiting) console.log(`  Ledger: sending ${waiting} task(s) to the Google Sheet`);
   startWorker();
+  // GDPR: bookings older than each restaurant's keep period are deleted, at start and every hour.
+  const purge = () => { try { const n = purgeOldBookings(); if (n) console.log(`[bookings] deleted ${n} old booking(s)`); } catch (err) { console.error('[bookings]', err.message); } };
+  purge();
+  setInterval(purge, 3600000);
   // Client replies and the mail script's status, every 10 minutes.
   const mail = async () => {
     await refreshMailStatus();

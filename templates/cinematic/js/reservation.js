@@ -2,16 +2,9 @@
    RESERVATIONS
    Shared by the booking form and the chatbot (window.Reservations).
 
-   Bookings are saved in the visitor's browser (localStorage) so the
-   demo works with no server. To receive real bookings, replace the
-   body of sendToServer() with a call to your backend or a form
-   service, for example:
-     const res = await fetch("/api/reservations", {
-       method: "POST",
-       headers: { "Content-Type": "application/json" },
-       body: JSON.stringify(booking),
-     });
-     if (!res.ok) throw new Error("Booking failed");
+   On a demo site bookings stay in this browser. On a live site they go
+   to the agency, which checks them, emails the restaurant to confirm or
+   decline, and emails the guest. Only times still free are offered.
    ========================================================== */
 (function () {
   const S = window.SITE;
@@ -23,9 +16,22 @@
   // A live site sends them to the agency, which passes them to the owner.
   async function sendToServer(booking) {
     if (S.demo || !S.bookingUrl) { await new Promise((r) => setTimeout(r, 900)); return booking; }
-    const res = await fetch(S.bookingUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: booking.name, contact: booking.email + " / " + booking.phone, when: booking.date + " " + booking.time, party_size: String(booking.guests), message: booking.notes || "" }) });
-    if (!res.ok) throw new Error("The booking did not go through. Please call us instead.");
-    return booking;
+    let res;
+    try {
+      res = await fetch(S.bookingUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: booking.name, email: booking.email, phone: booking.phone, date: booking.date, time: booking.time, guests: booking.guests, notes: booking.notes || "", source: booking.source || "form" }) });
+    } catch { throw new Error("The booking did not go through. Please check your connection, or call us."); }
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || "The booking did not go through. Please call us instead.");
+    // The agency's reference and whether it is confirmed already or waits for the restaurant.
+    return { ...booking, id: out.ref || booking.id, status: out.status || "waiting" };
+  }
+  // The times still free on a date, from the agency (full time slots left out). Null on a demo or offline.
+  async function freeSlots(dateStr) {
+    if (S.demo || !S.bookingUrl || !dateStr) return null;
+    try {
+      const res = await fetch(S.bookingUrl.replace("/booking/", "/slots/") + "?date=" + encodeURIComponent(dateStr));
+      return res.ok ? (await res.json()).slots : null;
+    } catch { return null; }
   }
 
   /* ---------- helpers ---------- */
@@ -93,10 +99,10 @@
     };
     const err = validate(booking);
     if (err) throw new Error(err);
-    await sendToServer(booking);
-    save([...list(), booking]);
+    const sent = await sendToServer(booking);
+    save([...list(), sent]);
     document.dispatchEvent(new CustomEvent("reservation:changed"));
-    return booking;
+    return sent;
   }
 
   function cancel(id) {
@@ -108,7 +114,15 @@
     return `${b.guests} ${b.guests === 1 ? "guest" : "guests"} on ${formatDate(b.date)} at ${formatTime(b.time)}`;
   }
 
-  window.Reservations = { slotsFor, submit, list, cancel, validate, formatTime, formatDate, todayStr, describe };
+  // What the guest is told after booking: confirmed already, or waiting for the restaurant (by email either way).
+  function outcome(b) {
+    if (S.demo) return `This is a demo, so nothing was sent to ${S.name}.`;
+    return b.status === "confirmed"
+      ? `It's confirmed: we've emailed the details to ${b.email}.`
+      : `${S.name} has your request. We've emailed you at ${b.email}, and you'll get another email as soon as they confirm.`;
+  }
+
+  window.Reservations = { slotsFor, freeSlots, submit, list, cancel, validate, formatTime, formatDate, todayStr, describe, outcome };
 
   /* ==========================================================
      Booking form UI
@@ -129,8 +143,10 @@
   dateIn.max = `${max.getFullYear()}-${pad(max.getMonth() + 1)}-${pad(max.getDate())}`;
   guestsIn.max = R.maxGuests;
 
-  function fillTimes() {
-    const slots = slotsFor(dateIn.value);
+  async function fillTimes() {
+    let slots = slotsFor(dateIn.value);
+    const free = await freeSlots(dateIn.value);
+    if (free) slots = slots.filter((t) => free.includes(t));
     const prev = timeIn.value;
     timeIn.innerHTML = slots.length
       ? `<option value="">Choose a time</option>` + slots.map((t) => `<option value="${t}">${formatTime(t)}</option>`).join("")
@@ -156,7 +172,10 @@
     btn.classList.add("is-loading");
     try {
       const b = await submit(data);
-      summary.textContent = S.demo ? `${describe(b)}, under ${b.name}. Reference ${b.id}. This is a demo, so nothing was sent to ${S.name}.` : `${describe(b)}, under ${b.name}. Reference ${b.id}. We'll confirm by email or phone.`;
+      summary.textContent = `${describe(b)}, under ${b.name}. Reference ${b.id}. ${outcome(b)}`;
+      // The heading says what really happened: confirmed already, or a request waiting for the restaurant.
+      const title = document.getElementById("reserveTitle");
+      if (title && !S.demo) title.textContent = b.status === "confirmed" ? "You're booked in." : "Request sent.";
       fields.hidden = true;
       done.hidden = false;
     } catch (ex) {

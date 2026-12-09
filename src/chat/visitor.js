@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateJson, obj, str } from '../ai/index.js';
-import { addBooking } from '../db/records.js';
+import { BookingError, createBooking, today } from '../workflow/bookings.js';
 import { withoutKit } from '../employees/kit.js';
 import { SITES_DIR } from '../employees/common.js';
 
@@ -29,15 +29,17 @@ export async function answerVisitor(slug, history, message) {
 
   const out = await withoutKit(() => generateJson({
     system: `You are the website assistant for ${kb.business_name}. Answer visitors' questions using ONLY the facts below. If the answer is not there, say you don't know and give the contact: ${kb.escalation_contact}. Reply in the visitor's language (${(kb.languages || []).join(', ') || 'any'}). Keep answers under 80 words.
-To make a booking you need: name, a phone or email, and the date and time (and party size for tables). Ask for what is missing. Booking rules: ${kb.booking_instructions}
+Today is ${today()}. To make a booking you need: name, email, phone, the date (YYYY-MM-DD) and time (HH:MM, 24-hour) and the party size. Ask for what is missing; never guess any of it. Booking rules: ${kb.booking_instructions}
 FACTS:\n${(kb.facts || []).map((f) => `- ${f.topic}: ${f.answer}`).join('\n')}`,
     prompt: `${transcript ? `Conversation so far:\n${transcript}\n\n` : ''}Visitor: ${message}`,
     schema: obj({
       reply: str(),
-      booking_complete: { type: 'boolean', description: 'True only when name, contact and date/time are all known' },
+      booking_complete: { type: 'boolean', description: 'True only when name, email, phone, date, time and party size are all known and the visitor wants to book' },
       name: str(),
-      contact: str(),
-      when: str(),
+      email: str(),
+      phone: str(),
+      date: str('YYYY-MM-DD'),
+      time: str('HH:MM, 24-hour'),
       party_size: str(),
     }),
     effort: 'low',
@@ -45,17 +47,18 @@ FACTS:\n${(kb.facts || []).map((f) => `- ${f.topic}: ${f.answer}`).join('\n')}`,
   }));
 
   let booking = null;
-  // On a demo nothing is booked for real.
-  if (!kb.demo && out.booking_complete && out.name && out.contact && out.when) {
-    booking = addBooking({
-      client_slug: slug,
-      name: out.name,
-      contact: out.contact,
-      when_text: out.when,
-      party_size: out.party_size,
-      message: message.slice(0, 500),
-      source: 'chatbot',
-    });
+  let reply = out.reply;
+  // On a demo nothing is booked for real. A real booking goes through the same checks as the site's form.
+  if (!kb.demo && out.booking_complete) {
+    try {
+      booking = createBooking(slug, { name: out.name, email: out.email, phone: out.phone, date: out.date, time: out.time, guests: out.party_size || 1, notes: 'Booked through the chat assistant' }, 'chatbot');
+      reply = booking.status === 'confirmed'
+        ? `You're booked in. Your reference is ${booking.ref}, and a confirmation is on its way to ${out.email}.`
+        : `Thank you! I've sent your request (reference ${booking.ref}). You'll get an email at ${out.email} as soon as it's confirmed.`;
+    } catch (err) {
+      if (!(err instanceof BookingError)) throw err;
+      reply = `${err.message} What would suit you instead?`;
+    }
   }
-  return { reply: out.reply, booking };
+  return { reply, booking };
 }

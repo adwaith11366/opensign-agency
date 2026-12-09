@@ -15,7 +15,7 @@ import { SITES_DIR, outreachLanguage, writeFile } from './common.js';
 import { freshTags, parseHours, usefulTags } from './facts.js';
 import { withoutKit } from './kit.js';
 
-const BLANK = { menu: [], reviews: [], story: [], facts: {}, takesBookings: null, orderUrl: '', notes: '', contact: {}, site: {} };
+const BLANK = { menu: [], reviews: [], story: [], facts: {}, takesBookings: null, orderUrl: '', notes: '', contact: {}, site: {}, bookings: {} };
 
 // The contact details a client (or the Boss) gives for their site. They win over what the map says.
 // Kept apart from the address the agency writes to, so a client can show a different email on the site.
@@ -61,6 +61,23 @@ export function cleanContact(c = {}) {
   return out;
 }
 export const CONTACT_KEYS = ['phone', 'email', 'address', 'website', 'instagram', 'facebook', 'tiktok', 'whatsapp', 'hours'];
+
+/** The restaurant's booking settings, checked. Missing ones take the defaults in bookings.js. */
+export function cleanBookingSettings(b = {}) {
+  const out = {};
+  const num = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : undefined; };
+  if (b.enabled !== undefined) out.enabled = Boolean(b.enabled);
+  if (b.autoConfirm !== undefined) out.autoConfirm = Boolean(b.autoConfirm);
+  const email = String(b.notifyEmail ?? '').trim().toLowerCase().slice(0, 120);
+  if (email) { if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i.test(email)) throw new Error('The email for booking requests does not look right.'); out.notifyEmail = email; }
+  for (const [k, lo, hi] of [['maxPerSlot', 0, 200], ['maxGuests', 1, 100], ['minNoticeHours', 0, 72], ['keepDays', 30, 730]]) {
+    if (b[k] === undefined || b[k] === '') continue;
+    const n = num(b[k], lo, hi);
+    if (n === undefined) throw new Error(`Booking setting ${k}: use a whole number from ${lo} to ${hi}.`);
+    out[k] = n;
+  }
+  return out;
+}
 
 // Texts on the site the business may write itself, and how long each may be.
 export const SITE_TEXTS = { eyebrow: 80, heroTitle: 40, heroSub: 160, heroLate: 80, heroButton: 30, storyHead: 140, storyLead: 400, signaturesHead: 80, menuHead: 60, reserveHead: 80, visitHead: 60 };
@@ -152,6 +169,8 @@ export function saveDetails(leadId, d = {}) {
     contact: d.contact === undefined ? getDetails(leadId).contact || {} : cleanContact(d.contact),
     // The name and words the business typed for its own site.
     site: d.site === undefined ? getDetails(leadId).site || {} : cleanSiteText(d.site),
+    // How the restaurant takes bookings online.
+    bookings: d.bookings === undefined ? getDetails(leadId).bookings || {} : cleanBookingSettings(d.bookings),
   };
   for (const r of clean.reviews) if (!/^\S+( \S\.)?$/.test(r.author)) throw new Error(`Write reviewer names as first name and initial, like "Maya R." (not "${r.author}").`);
   db.prepare('INSERT INTO business_details(lead_id, data, updated_at) VALUES(?,?,?) ON CONFLICT(lead_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').run(leadId, JSON.stringify(clean), nowIso());
@@ -289,6 +308,8 @@ export async function buildCinematicSite(lead, opts = {}) {
     credits: [...new Map([...(pics.credits || []), ...dish.credits].map((c) => [c.by, c])).values()],
     sources: [...(own ? [{ fact: 'wording, dishes and prices', source: own.url }] : []), ...(pics.sources || []), ...dish.sources.filter((d) => !(pics.sources || []).some((x) => x.src === d.src)), ...(video ? [{ src: video.src, by: video.by, source: video.source, licence: video.licence }] : []), ...(details.story || []).map((s) => ({ fact: s.fact, source: s.source })), { fact: 'name, address, phone, hours, services', source: `OpenStreetMap ${lead.source_ref || ''}, read ${nowIso().slice(0, 10)}` }],
     labels: prof.labels,
+    // The restaurant's largest group for online bookings (its booking settings).
+    bookingRules: { maxGuests: details.bookings?.maxGuests || null },
     builtAt: nowIso(),
   };
   // The client's own contact details, name and words, when they gave them, win over what we found or wrote.

@@ -521,11 +521,17 @@
       const sites = [...new Set(all.map((b) => b.client_slug))].sort();
       const rows = site ? all.filter((b) => b.client_slug === site) : all;
       $view.innerHTML = `
-        <div class="page-head"><div><h1>Bookings</h1><p>${rows.length} booking request(s) from client sites, newest first. Updates every 15 seconds.</p></div>
+        <div class="page-head"><div><h1>Bookings</h1><p>${rows.length} booking(s) from client sites, soonest date first. The restaurant gets each request by email and confirms it; you can too. Updates every 15 seconds.</p></div>
           <select id="b-site"><option value="">All client sites</option>${sites.map((s) => `<option ${s === site ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
-        <div class="panel" style="padding:0;overflow:auto"><table class="list"><thead><tr><th>Received</th><th>Client site</th><th>Name</th><th>Contact</th><th>When</th><th>People</th><th>Message</th><th>Came from</th></tr></thead><tbody>
-        ${rows.map((b) => `<tr><td class="small">${fmt(b.created_at)}</td><td>${link(`/sites/${b.client_slug}/`, b.client_slug)}</td><td><b>${esc(b.name || '-')}</b></td><td>${esc(b.contact || '-')}</td><td>${esc(b.when_text || '-')}</td><td>${esc(b.party_size || '-')}</td><td class="small">${esc(b.message || '-')}</td><td>${b.source === 'chatbot' ? 'Chatbot' : 'Form'}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No bookings yet. They appear here when a visitor books on a client site.</td></tr>'}
+        <div class="panel" style="padding:0;overflow:auto"><table class="list"><thead><tr><th>When</th><th>People</th><th>Name</th><th>Contact</th><th>Status</th><th>Client site</th><th>Came from</th><th></th></tr></thead><tbody>
+        ${rows.map((b) => `<tr><td><b>${esc(b.date || b.when_text || '-')}</b> ${esc(b.time || '')}<div class="small muted">received ${fmt(b.created_at)}</div></td><td>${esc(b.guests ?? b.party_size ?? '-')}</td><td><b>${esc(b.name || '-')}</b>${b.message ? `<div class="small muted">${esc(b.message)}</div>` : ''}</td><td class="small">${esc([b.phone, b.email].filter(Boolean).join(' · ') || b.contact || '-')}</td><td>${badge(b.status || 'waiting')}${b.ref ? `<div class="small muted">${esc(b.ref)}</div>` : ''}${b.notify_error ? `<div class="small" style="color:var(--bad)">${esc(b.notify_error)}</div>` : ''}</td><td>${link(`/sites/${b.client_slug}/`, b.client_slug)}</td><td>${b.source === 'chatbot' ? 'Chatbot' : 'Form'}</td>
+          <td style="white-space:nowrap">${b.status === 'waiting' ? `<button class="btn small good" data-bk="${b.id}" data-a="confirm">Confirm</button> <button class="btn small" data-bk="${b.id}" data-a="decline">Decline</button>` : b.status === 'confirmed' ? `<button class="btn small" data-bk="${b.id}" data-a="cancel">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No bookings yet. They appear here when a guest books on a client site.</td></tr>'}
         </tbody></table></div>`;
+      $view.querySelectorAll('[data-bk]').forEach((b) => (b.onclick = async () => {
+        const note = b.dataset.a === 'confirm' ? '' : prompt('A note for the guest (optional).');
+        if (note === null) return;
+        try { await api(`/api/bookings/${b.dataset.bk}/decide`, { method: 'POST', body: { action: b.dataset.a, note } }); toast('Done. The guest is emailed.'); render(); } catch (err) { toast(err.message); }
+      }));
       document.getElementById('b-site').onchange = (e) => (location.hash = e.target.value ? `#bookings?site=${encodeURIComponent(e.target.value)}` : '#bookings');
     };
     await render();

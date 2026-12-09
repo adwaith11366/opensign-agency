@@ -109,7 +109,7 @@ export function renderCinematic(spec) {
     phone: b.phone || '',
     email: b.email || '',
     hours: b.hours || { 0: null, 1: null, 2: null, 3: null, 4: null, 5: null, 6: null },
-    reservations: book ? { maxGuests: prof.guests ? 10 : 1, slotMinutes: prof.guests ? 30 : 60, lastBookingBeforeClose: 60 } : null,
+    reservations: book ? { maxGuests: spec.bookingRules?.maxGuests || (prof.guests ? 10 : 1), slotMinutes: prof.guests ? 30 : 60, lastBookingBeforeClose: 60 } : null,
     takesBookings: book,
     bookingUrl: spec.demo ? null : `/api/public/booking/${spec.slug}`,
     orderUrl: b.orderUrl || null,
@@ -233,7 +233,7 @@ export function renderCinematic(spec) {
         </div>
         <div class="reserve__done" id="reserveDone" hidden>
           <div class="check"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
-          <h3>${esc(spec.demo ? 'Demo booking made.' : "You're booked in.")}</h3>
+          <h3 id="reserveTitle">${esc(spec.demo ? 'Demo booking made.' : 'Request sent.')}</h3>
           <p id="reserveSummary"></p>
           <button type="button" class="btn btn--ghost" id="reserveAgain">Make another booking</button>
         </div>
