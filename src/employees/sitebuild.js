@@ -15,7 +15,7 @@ import { SITES_DIR, outreachLanguage, writeFile } from './common.js';
 import { freshTags, parseHours, usefulTags } from './facts.js';
 import { withoutKit } from './kit.js';
 
-const BLANK = { menu: [], reviews: [], story: [], facts: {}, takesBookings: null, orderUrl: '', notes: '', contact: {} };
+const BLANK = { menu: [], reviews: [], story: [], facts: {}, takesBookings: null, orderUrl: '', notes: '', contact: {}, site: {} };
 
 // The contact details a client (or the Boss) gives for their site. They win over what the map says.
 // Kept apart from the address the agency writes to, so a client can show a different email on the site.
@@ -61,6 +61,35 @@ export function cleanContact(c = {}) {
   return out;
 }
 export const CONTACT_KEYS = ['phone', 'email', 'address', 'website', 'instagram', 'facebook', 'tiktok', 'whatsapp', 'hours'];
+
+// Texts on the site the business may write itself, and how long each may be.
+export const SITE_TEXTS = { eyebrow: 80, heroTitle: 40, heroSub: 160, heroLate: 80, heroButton: 30, storyHead: 140, storyLead: 400, signaturesHead: 80, menuHead: 60, reserveHead: 80, visitHead: 60 };
+export function cleanSiteText(t = {}) {
+  const one = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const out = {};
+  const name = one(t.name, 60);
+  if (name) out.name = name;
+  const copy = Object.fromEntries(Object.entries(SITE_TEXTS).map(([k, n]) => [k, one(t.copy?.[k], n)]).filter(([, v]) => v));
+  if (Object.keys(copy).length) out.copy = copy;
+  const sig = (Array.isArray(t.signatures) ? t.signatures : []).slice(0, 4).map((x) => ({ title: one(x?.title, 50), text: one(x?.text, 200), price: one(x?.price, 20) }));
+  if (sig.some((x) => x.title || x.text || x.price)) out.signatures = sig;
+  return out;
+}
+
+/**
+ * Puts the business's own name and words into a site's spec. What they left empty shows what we wrote:
+ * the spec keeps our words (aiCopy) and the name we found (aiName) beside theirs.
+ */
+export function applySiteText(spec, site = {}) {
+  const base = spec.aiCopy || spec.copy || {};
+  const aiName = spec.aiName || spec.business?.name || '';
+  const t = site || {};
+  const copy = { ...base, ...(t.copy || {}) };
+  copy.signatures = (base.signatures || []).map((s, i) => ({ ...s, ...Object.fromEntries(Object.entries(t.signatures?.[i] || {}).filter(([, v]) => v)) }));
+  const name = t.name || aiName;
+  const b = { ...spec.business, name, shortName: name.length > 22 ? name.split(/\s+/).slice(0, 2).join(' ') : name };
+  return { ...spec, aiCopy: base, aiName, business: b, copy };
+}
 
 /** Puts the client's own contact details into a site's spec (phone, email, address, hours, links). */
 export function applyContact(spec, lead, contact = {}) {
@@ -108,6 +137,8 @@ export function saveDetails(leadId, d = {}) {
     notes: String(d.notes || '').slice(0, 2000),
     // Contact details stay as they are unless new ones are given.
     contact: d.contact === undefined ? getDetails(leadId).contact || {} : cleanContact(d.contact),
+    // The name and words the business typed for its own site.
+    site: d.site === undefined ? getDetails(leadId).site || {} : cleanSiteText(d.site),
   };
   for (const r of clean.reviews) if (!/^\S+( \S\.)?$/.test(r.author)) throw new Error(`Write reviewer names as first name and initial, like "Maya R." (not "${r.author}").`);
   db.prepare('INSERT INTO business_details(lead_id, data, updated_at) VALUES(?,?,?) ON CONFLICT(lead_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').run(leadId, JSON.stringify(clean), nowIso());
@@ -247,8 +278,8 @@ export async function buildCinematicSite(lead, opts = {}) {
     labels: prof.labels,
     builtAt: nowIso(),
   };
-  // The client's own contact details, when they gave them, win over the map listing.
-  return applyContact(spec, lead, details.contact);
+  // The client's own contact details, name and words, when they gave them, win over what we found or wrote.
+  return applySiteText(applyContact(spec, lead, details.contact), details.site);
 }
 
 /** Draw a spec to its file. `file` is the page's name in the site's folder. */

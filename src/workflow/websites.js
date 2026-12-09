@@ -116,6 +116,9 @@ function editCinematic(o, page, ch) {
   if (ch.radius !== undefined && Number(ch.radius) >= 0 && Number(ch.radius) <= 40) next.brand.radius = Number(ch.radius);
   if (ch.particles && ['steam', 'embers', 'flour', 'bubbles', 'petals', 'none'].includes(ch.particles)) next.brand.particles = ch.particles;
   if (ch.demo !== undefined) next.demo = Boolean(ch.demo);
+  // The Boss's words become the base the business's own texts go on top of.
+  if (ch.copy || Array.isArray(ch.signatures)) next.aiCopy = structuredClone(next.copy);
+  if (ch.name !== undefined) next.aiName = b.name;
   if (!b.name) throw new WebsiteError('The website needs a name.');
   const m = /^\/sites\/([a-z0-9-]+)\/(draft-[a-z0-9-]+\.html)?$/.exec(o.path || '');
   if (!m) throw new WebsiteError('The page file is missing. Ask Arturs to build it again.');

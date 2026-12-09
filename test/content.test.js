@@ -1,0 +1,105 @@
+// The client's "My business" dashboard: their name and words, menu and photos go straight onto their pages.
+process.env.DATABASE_PATH = ':memory:';
+process.env.LEDGER_SYNC = 'off';
+process.env.AI_PROVIDER = 'none';
+process.env.DATA_DIR = './out/test-content';
+process.env.BOSS_USERNAME = 'boss';
+process.env.BOSS_PASSWORD = 'test-only-password';
+process.env.SESSION_SECRET = 'test-only-secret-0123456789';
+process.env.PUBLIC_URL = 'https://agency.example';
+
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const { createApp } = await import('../src/server/app.js');
+const { upsertLead, addOutput, getOutput } = await import('../src/db/records.js');
+const { db } = await import('../src/db/index.js');
+const ws = await import('../src/workflow/workspaces.js');
+const cl = await import('../src/workflow/clients.js');
+const { SITES_DIR } = await import('../src/employees/common.js');
+const { renderCinematic } = await import('../src/employees/cinematic.js');
+const { writeFile } = await import('../src/employees/common.js');
+
+const server = createApp().listen(0, '127.0.0.1');
+await new Promise((r) => server.once('listening', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+after(() => server.close());
+
+const spec = JSON.parse(readFileSync(new URL('./fixtures/cinematic-spec.json', import.meta.url)));
+const lead = upsertLead({ name: 'Kafejnīca Ābele', category: 'cafe', address: 'Riga', source: 'test', source_ref: 'c1', email: 'owner@abele.lv' }).lead;
+const other = upsertLead({ name: 'Other', category: 'cafe', address: 'Riga', source: 'test', source_ref: 'c2' }).lead;
+writeFile(join(SITES_DIR, spec.slug), 'draft-1.html', renderCinematic(spec));
+const o = addOutput({ task_id: null, agent: 'arturs', kind: 'site', title: 'Site', body: JSON.stringify(spec, null, 2), path: `/sites/${spec.slug}/draft-1.html`, lead_id: lead.id, client_slug: spec.slug, status: 'draft' });
+const w = ws.ensureWorkspace(lead.id);
+db.prepare("UPDATE workspaces SET site_output_id = ?, status = 'Review', extra = ? WHERE id = ?").run(o.id, JSON.stringify({ slug: spec.slug }), w.id);
+const page = () => readFileSync(join(SITES_DIR, spec.slug, 'draft-1.html'), 'utf8');
+const now = () => JSON.parse(getOutput(o.id).body);
+// A 1x1 PNG.
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+const { email, password } = cl.createClientLogin(w.id);
+const cookie = (await fetch(base + '/api/client/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })).headers.get('set-cookie').split(';')[0];
+const post = async (path, body) => { const r = await fetch(base + path, { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+
+test('the dashboard shows what is on the site now, ours and theirs', async () => {
+  const c = await (await fetch(base + '/api/client/content', { headers: { cookie } })).json();
+  assert.equal(c.hasSite, true);
+  assert.equal(c.nameOurs, 'Kafejnīca Ābele');
+  assert.equal(c.texts.find((t) => t.key === 'heroTitle').ours, spec.copy.heroTitle);
+  assert.equal(c.signatures.length, 4);
+  assert.equal(c.menuIsSample, true);
+  assert.equal(c.menu.length, spec.menu.length);
+});
+
+test('their name and words go onto the page at once; an emptied box shows ours again', async () => {
+  const r = await post('/api/client/texts', { name: 'Ābele Bakery', copy: { heroTitle: 'Warm buns daily' }, signatures: [{ title: 'Rye bun', price: '€3' }] });
+  assert.equal(r.status, 200);
+  assert.equal(now().business.name, 'Ābele Bakery');
+  assert.match(page(), /Warm buns daily/);
+  assert.match(page(), /Rye bun/);
+  assert.equal(now().copy.signatures[0].text, spec.copy.signatures[0].text, 'what they left empty stays as we wrote it');
+  await post('/api/client/texts', { name: '', copy: {}, signatures: [] });
+  assert.equal(now().business.name, 'Kafejnīca Ābele');
+  assert.equal(now().copy.heroTitle, spec.copy.heroTitle);
+  assert.ok(ws.getWorkspace(w.id).messages.some((m) => /Changed the name and words on their site \(name: Ābele Bakery\)/.test(m.text)));
+});
+
+test('their menu replaces our sample; clearing it brings ours back', async () => {
+  const menu = [{ category: 'Coffee', items: [{ name: 'Flat white', desc: 'Oat milk on request', price: 3.5 }, { name: 'Espresso', price: 2 }] }];
+  const r = await post('/api/client/menu', { menu });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.menuIsSample, false);
+  assert.deepEqual(now().menu.map((c) => c.items.map((i) => [i.name, i.price])), [[['Flat white', 3.5], ['Espresso', 2]]]);
+  assert.equal(now().menuSample, false);
+  assert.match(page(), /Flat white/);
+  await post('/api/client/menu', { menu: [] });
+  assert.equal(now().menuSample, true);
+  assert.deepEqual(now().menu.map((c) => c.category), spec.menu.map((c) => c.category));
+});
+
+test('their photos go where they fit, and a removed one leaves no gap', async () => {
+  const before = now().photos.hero.shot1.src;
+  const r = await post('/api/client/photos', { role: 'hero', dataUrl: PNG });
+  assert.equal(r.status, 200);
+  const ph = r.body.photos[0];
+  assert.equal(now().photos.hero.shot1.src, `/media/${ph.id}`);
+  assert.equal(now().video, null, 'their opening photo shows instead of our video');
+  assert.match(page(), new RegExp(`/media/${ph.id}`));
+  assert.equal((await post('/api/client/photos', { role: 'menu', dataUrl: PNG })).status, 400, 'a dish photo needs the dish name');
+  await post('/api/client/photos', { role: 'menu', alt: 'Flat white', dataUrl: PNG });
+  await post(`/api/client/photos/${ph.id}/remove`, {});
+  assert.equal(now().photos.hero.shot1.src, before, 'the opening photo goes back to ours');
+  assert.deepEqual(now().video, spec.video, 'and our opening video comes back');
+  // Someone else's photo is not theirs to remove.
+  const theirs = db.prepare("INSERT INTO media(kind, role, lead_id, mime, data, created_at) VALUES('photo','photo',?,'image/png','x',datetime())").run(other.id).lastInsertRowid;
+  assert.equal((await post(`/api/client/photos/${theirs}/remove`, {})).status, 400);
+  assert.ok(db.prepare('SELECT 1 FROM media WHERE id = ?').get(theirs));
+});
+
+test('once online, their changes go onto the live pages', async () => {
+  db.prepare("UPDATE workspaces SET status = 'Published' WHERE id = ?").run(w.id);
+  await post('/api/client/texts', { name: 'Ābele Live', copy: {}, signatures: [] });
+  assert.match(readFileSync(join(SITES_DIR, spec.slug, 'index.html'), 'utf8'), /Ābele Live/);
+});

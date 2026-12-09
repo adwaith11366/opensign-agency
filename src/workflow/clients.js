@@ -14,6 +14,7 @@ import { baseUrl } from './packages.js';
 import { AGENCY } from '../employees/watermark.js';
 import { sendDirect } from './mailbox.js';
 import { StudioError, liveState, requestChange, welcome } from './studio.js';
+import { ContentError, addClientPhoto, contentOf, removeClientPhoto, saveMenu, saveTexts } from './clientcontent.js';
 
 export class ClientError extends Error {}
 
@@ -296,3 +297,15 @@ export function clientLive(accountId) {
   if (!me) throw new ClientError('Please sign in again.');
   return { live: liveState(me.workspaceId) };
 }
+
+/** The "My business" dashboard: their name and words, menu and photos, for their own workspace only. */
+function mine(accountId, fn) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  try { return fn(me.workspaceId); } catch (e) { if (e instanceof ContentError) throw new ClientError(e.message); throw e; }
+}
+export const clientContent = (accountId) => mine(accountId, (id) => contentOf(id));
+export const clientSaveTexts = (accountId, body) => mine(accountId, (id) => saveTexts(id, body));
+export const clientSaveMenu = (accountId, menu) => mine(accountId, (id) => saveMenu(id, menu));
+export const clientAddPhoto = (accountId, body) => mine(accountId, (id) => addClientPhoto(id, body));
+export const clientRemovePhoto = (accountId, photoId) => mine(accountId, (id) => removeClientPhoto(id, photoId));
