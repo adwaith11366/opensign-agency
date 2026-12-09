@@ -101,6 +101,18 @@
   .pf-sec { margin: 16px 0 4px; font-size: 15px; }
   .setup { border: 2px solid #0a6c96; }
   @media (max-width: 760px) { .pf-grid { grid-template-columns: 1fr; } }
+  /* Bookings. */
+  .bk { display: grid; grid-template-columns: 150px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid #eef1f5; }
+  .bk-when b { display: block; font-size: 15px; }
+  .bk-who .small { margin-top: 2px; }
+  .bk-act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .bk-act .ok { background: #1d6b43; color: #fff; border: 0; border-radius: 8px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .st { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #eef1f5; }
+  .st.confirmed { background: #dff3e8; color: #1d6b43; } .st.waiting { background: #fff2d6; color: #7a5600; } .st.declined, .st.cancelled { background: #fde7e5; color: #b42318; }
+  .bk-set { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 14px; }
+  .bk-set input[type=number], .bk-set input[type=email] { width: 100%; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; box-sizing: border-box; }
+  .switch { display: flex; gap: 8px; align-items: center; font-weight: 400; margin-top: 10px; }
+  @media (max-width: 760px) { .bk { grid-template-columns: 1fr; } .bk-act { justify-content: flex-start; } .bk-set { grid-template-columns: 1fr; } }
   .field-x { display: flex; gap: 6px; align-items: center; }
   .field-x input { flex: 1; min-width: 0; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; }
   .field-x button { border: 1px solid #cfd6e0; background: #fff; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #b42318; white-space: nowrap; }
@@ -128,7 +140,7 @@ async function call(path, body) {
   if (!res.ok) throw new Error(data.error || 'Something went wrong');
   return data;
 }
-let profileOpen = false, size = 'desktop', poll = null, tab = 'words', content = null, menuEdit = null;
+let profileOpen = false, bookingsData = null, size = 'desktop', poll = null, tab = 'bookings', content = null, menuEdit = null;
 function draw(p) {
   const y = window.scrollY;
   const step = p.stages.indexOf(p.status);
@@ -171,7 +183,8 @@ function draw(p) {
     </div>
     <div class="panel dash" style="margin-top:14px">
       <div class="dash-head"><div><h2 style="font-size:20px">My business</h2><div class="small muted">Change your name, words, menu, photos and contact details. Your website shows each change as soon as you save.</div></div></div>
-      <div class="tabs" role="tablist">${[['words', 'Name and words'], ['menu', 'Menu'], ['photos', 'Photos'], ['contact', 'Contact details']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+      <div class="tabs" role="tablist">${[['bookings', 'Bookings'], ['words', 'Name and words'], ['menu', 'Menu'], ['photos', 'Photos'], ['contact', 'Contact details']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+      <div class="tab-body" data-body="bookings" ${tab === 'bookings' ? '' : 'hidden'}><div id="t-bookings" class="muted">Loading…</div></div>
       <div class="tab-body" data-body="words" ${tab === 'words' ? '' : 'hidden'}><div id="t-words" class="muted">Loading…</div></div>
       <div class="tab-body" data-body="menu" ${tab === 'menu' ? '' : 'hidden'}><div id="t-menu" class="muted">Loading…</div></div>
       <div class="tab-body" data-body="photos" ${tab === 'photos' ? '' : 'hidden'}><div id="t-photos" class="muted">Loading…</div></div>
@@ -344,7 +357,59 @@ async function save(path, body, said) {
   catch (err) { note(said, err.message, true); }
 }
 function drawDash() {
-  drawWords(); drawMenu(); drawPhotos();
+  drawBookings(); drawWords(); drawMenu(); drawPhotos();
+}
+// ---------- Bookings ----------
+const niceDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+async function loadBookings() { bookingsData = await call('/api/client/bookings'); drawBookings(); }
+function drawBookings() {
+  const el = document.getElementById('t-bookings');
+  if (!el) return;
+  if (!bookingsData) { loadBookings().catch((e) => { el.textContent = e.message; }); return; }
+  const d = bookingsData, st = d.settings;
+  const row = (b, past) => `<div class="bk">
+      <div class="bk-when"><b>${b.date ? esc(niceDay(b.date)) : esc(b.when_text || '')}</b>${b.time ? `<span class="muted">${esc(b.time)} · ${esc(b.guests)} ${Number(b.guests) === 1 ? 'guest' : 'guests'}</span>` : ''}</div>
+      <div class="bk-who"><b>${esc(b.name)}</b> <span class="st ${esc(b.status)}">${esc(b.status)}</span><div class="small muted">${esc([b.phone, b.email].filter(Boolean).join(' · ') || b.contact || '')}${b.message ? ` · “${esc(b.message)}”` : ''}</div>${b.notify_error ? `<div class="small" style="color:#b42318">Email problem: ${esc(b.notify_error)}</div>` : ''}</div>
+      <div class="bk-act">${past ? '' : b.status === 'waiting' ? `<button class="ok" data-bk="${b.id}" data-a="confirm">Confirm</button><button class="x" data-bk="${b.id}" data-a="decline">Decline</button>` : b.status === 'confirmed' ? `<button class="x" data-bk="${b.id}" data-a="cancel">Cancel</button>` : ''}</div>
+    </div>`;
+  const waiting = d.upcoming.filter((b) => b.status === 'waiting').length;
+  el.className = '';
+  el.innerHTML = `
+    ${!d.live ? '<div class="notice" style="margin-top:0">Online bookings start once your website is published. You can set everything up now.</div>' : ''}
+    <p style="margin-top:0">${waiting ? `<b>${waiting} ${waiting === 1 ? 'request waits' : 'requests wait'} for your answer.</b> ` : ''}New requests are emailed to <b>${esc(d.notifyTo || 'nobody yet: add an email in the settings below')}</b> with Confirm and Decline buttons. The guest is emailed when you answer.</p>
+    <h3 style="margin:14px 0 4px">Coming up</h3>
+    ${d.upcoming.map((b) => row(b, false)).join('') || '<p class="muted">No bookings yet.</p>'}
+    ${d.past.length ? `<details style="margin-top:12px"><summary class="small">Last 30 days (${d.past.length})</summary>${d.past.map((b) => row(b, true)).join('')}</details>` : ''}
+    <h3 style="margin:22px 0 4px">Settings</h3>
+    <form id="bk-set">
+      <label class="switch"><input type="checkbox" id="bs-on" ${st.enabled ? 'checked' : ''}> Take bookings online</label>
+      <label class="switch"><input type="checkbox" id="bs-auto" ${st.autoConfirm ? 'checked' : ''}> Confirm every request automatically (no need to answer each one)</label>
+      <div class="bk-set" style="margin-top:8px">
+        <div><label for="bs-email">Send booking requests to</label><input type="email" id="bs-email" maxlength="120" value="${esc(st.notifyEmail)}" placeholder="${esc(d.notifyTo || 'bookings@yourplace.lv')}"></div>
+        <div><label for="bs-slot">Bookings per time slot</label><input type="number" id="bs-slot" min="0" max="200" value="${esc(st.maxPerSlot)}"><div class="small muted">0 = no limit</div></div>
+        <div><label for="bs-max">Largest group online</label><input type="number" id="bs-max" min="1" max="100" value="${esc(st.maxGuests || d.maxGuestsDefault)}"></div>
+        <div><label for="bs-notice">Hours of notice needed</label><input type="number" id="bs-notice" min="0" max="72" value="${esc(st.minNoticeHours)}"></div>
+        <div><label for="bs-keep">Delete bookings after (days)</label><input type="number" id="bs-keep" min="30" max="730" value="${esc(st.keepDays)}"><div class="small muted">Guests' details are kept no longer than this.</div></div>
+      </div>
+      <div style="margin-top:12px"><button class="btn primary">Save booking settings</button> <span id="bs-said"></span></div>
+    </form>`;
+  el.querySelectorAll('[data-bk]').forEach((b) => (b.onclick = async () => {
+    const a = b.dataset.a;
+    const note = a === 'confirm' ? '' : prompt(a === 'decline' ? 'A note for the guest (optional), for example "We are full that evening".' : 'Why you cancel, for the guest (optional).');
+    if (note === null) return;
+    b.disabled = true;
+    try { bookingsData = await call(`/api/client/bookings/${b.dataset.bk}`, { action: a, note }); drawBookings(); }
+    catch (err) { b.disabled = false; alert(err.message); }
+  }));
+  document.getElementById('bk-set').onsubmit = async (e) => {
+    e.preventDefault();
+    const v = (id) => document.getElementById(id).value, said = document.getElementById('bs-said');
+    try {
+      note(said, 'Saving…');
+      bookingsData = await call('/api/client/booking-settings', { enabled: document.getElementById('bs-on').checked, autoConfirm: document.getElementById('bs-auto').checked, notifyEmail: v('bs-email'), maxPerSlot: v('bs-slot'), maxGuests: v('bs-max'), minNoticeHours: v('bs-notice'), keepDays: v('bs-keep') });
+      drawBookings(); reloadSite(); note(document.getElementById('bs-said'), 'Saved.');
+    } catch (err) { note(said, err.message, true); }
+  };
 }
 function drawWords() {
   const c = content, el = document.getElementById('t-words');

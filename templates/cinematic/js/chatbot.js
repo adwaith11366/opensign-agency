@@ -308,9 +308,9 @@
         if (/^(y|yes|yep|yeah|sure|ok|okay|confirm|yes, confirm|please)\b/i.test(t)) {
           await typing(700);
           try {
-            const b = await R.submit({ ...d, notes: "Booked via chat" });
+            const b = await R.submit({ ...d, notes: "Booked via chat", source: "chatbot" });
             flow = null;
-            return bot(`Done! You're booked in: ${R.describe(b)}. Your reference is <strong>${b.id}</strong>. See you then.`, ["Opening hours", "Where are you?", "See the menu"]);
+            return bot(`${b.status === "confirmed" || S.demo ? "Done! You're booked in" : "Thank you! Your request is sent"}: ${R.describe(b)}. Your reference is <strong>${escapeHtml(b.id)}</strong>. ${escapeHtml(R.outcome(b))}`, ["Opening hours", "Where are you?", "See the menu"]);
           } catch (ex) {
             flow.step = "date";
             return bot(`${ex.message} Let's try another day.`, upcomingDates().map(dateLabel).concat("Cancel"));

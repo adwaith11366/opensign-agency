@@ -5,6 +5,7 @@ import { demoGuard, withoutOldGuard } from '../employees/watermark.js';
 import { FreshError, freshPreview, rewriteLedger, startFresh } from '../workflow/fresh.js';
 import { ResetError, resetPreview, resetWorkspace } from '../workflow/reset.js';
 import { draftFinishedMessage } from '../workflow/finished.js';
+import { BookingError, bookingById, bookingForGuest, bookingForRestaurant, createBooking, decideBooking, guestCancel, listAllBookings, niceDate, siteFor, slotsFor, today as bookingsToday } from '../workflow/bookings.js';
 import { join, resolve } from 'node:path';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
 import { db } from '../db/index.js';
@@ -26,7 +27,7 @@ import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
-import { ClientError, checkClient, clientAddPhoto, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
+import { ClientError, checkClient, clientAddPhoto, clientBookings, clientDecideBooking, clientSaveBookingSettings, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -43,6 +44,8 @@ function withRecipient(o) {
   const { to, why } = recipientFor(o);
   return { ...o, send_to: to, send_problem: why };
 }
+
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function createApp() {
   const app = express();
@@ -142,7 +145,8 @@ export function createApp() {
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
   });
-  app.post('/api/public/booking/:slug', rateLimit('booking', 10, 600000));
+  // Per restaurant: one guest's address may send 10 in 10 minutes, and each restaurant takes up to 50 in 10 minutes.
+  app.post('/api/public/booking/:slug', (req, res, next) => rateLimit(`booking-${String(req.params.slug).slice(0, 60)}`, 10, 600000)(req, res, next));
   app.post('/api/public/order/:slug', rateLimit('order', 15, 600000));
   app.post('/api/public/order/:slug', wrap((req, res) => {
     if (!/^[a-z0-9-]+$/.test(req.params.slug)) return res.status(404).json({ error: 'Unknown menu' });
@@ -150,15 +154,72 @@ export function createApp() {
   }));
   app.post('/api/public/chat/:slug', rateLimit('chat', 20, 600000));
   app.get('/widget/chatbot.js', (req, res) => res.sendFile(join(PUBLIC_DIR, 'widget', 'chatbot.js')));
-  app.post('/api/public/booking/:slug', wrap((req, res) => {
-    const slug = req.params.slug;
-    if (!/^[a-z0-9-]+$/.test(slug) || !existsSync(join(SITES_DIR, slug))) return res.status(404).json({ error: 'Unknown site' });
+  // A guest books on a client site (its form or its chatbot): checked, saved, the restaurant and the guest emailed.
+  app.post('/api/public/booking/:slug', (req, res) => {
     const b = req.body || {};
-    if (!b.name || !b.contact) return res.status(400).json({ error: 'Name and contact are required' });
-    const clip = (v) => (v == null ? null : String(v).slice(0, 300));
-    addBooking({ client_slug: slug, name: clip(b.name), contact: clip(b.contact), when_text: clip(b.when), party_size: clip(b.party_size), message: clip(b.message), source: 'form' });
-    res.json({ ok: true });
-  }));
+    // Pages made before this change send "when" and "contact" as text: read them the same way.
+    const [d, t] = String(b.when || '').split(' ');
+    const [e, ph] = String(b.contact || '').split(' / ');
+    const input = { name: b.name, email: b.email ?? e, phone: b.phone ?? ph, date: b.date ?? d, time: b.time ?? t, guests: b.guests ?? b.party_size, notes: b.notes ?? b.message };
+    try {
+      const r = createBooking(req.params.slug, input, b.source === 'chatbot' ? 'chatbot' : 'form');
+      res.json({ ok: true, ref: r.ref, status: r.status });
+    } catch (err) {
+      if (err instanceof BookingError) return res.status(err.status).json({ error: err.message });
+      console.error(err);
+      res.status(500).json({ error: 'The booking did not go through. Please call instead.' });
+    }
+  });
+  // The times still free on a date (opening hours, notice, and full time slots).
+  app.get('/api/public/slots/:slug', (req, res) => {
+    const site = siteFor(req.params.slug);
+    const date = String(req.query.date || '');
+    if (!site || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(404).json({ error: 'Unknown site or date' });
+    const full = site.settings.maxPerSlot ? new Set(db.prepare("SELECT time FROM bookings WHERE client_slug = ? AND date = ? AND status IN ('waiting','confirmed') GROUP BY time HAVING COUNT(*) >= ?").all(site.slug, date, site.settings.maxPerSlot).map((r) => r.time)) : new Set();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ slots: slotsFor(site, date).filter((x) => !full.has(x)), maxGuests: site.rules.maxGuests, open: site.settings.enabled });
+  });
+
+  // ---------- booking links in emails: the restaurant decides, the guest cancels (no sign-in; the link is the key) ----------
+  const bookingPage = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escHtml(title)}</title>
+<style>body{font-family:Arial,sans-serif;background:#f4f6f9;color:#1c2430;margin:0;padding:24px}main{max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 4px 20px rgba(0,0,0,.06)}h1{font-size:22px;margin:0 0 6px}.k{color:#5a6472;font-size:14px}.row{margin:6px 0}.st{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:#eef1f5}.st.confirmed{background:#dff3e8;color:#1d6b43}.st.declined,.st.cancelled{background:#fde7e5;color:#b42318}.st.waiting{background:#fff2d6;color:#7a5600}textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid #cfd6e0;border-radius:8px;margin:10px 0}button{font:inherit;font-weight:600;border:0;border-radius:999px;padding:11px 18px;cursor:pointer;margin:4px 6px 0 0}.ok{background:#1d6b43;color:#fff}.no{background:#fff;color:#b42318;border:1px solid #f1c4c0}</style></head><body><main>${body}</main></body></html>`;
+  const details = (b) => `<div class="row"><b>${escHtml(b.name)}</b> · ${escHtml(b.guests)} ${Number(b.guests) === 1 ? 'guest' : 'guests'}</div><div class="row">${escHtml(niceDate(b.date))} at ${escHtml(b.time)}</div><div class="row k">${escHtml(b.phone || '')} · ${escHtml(b.email || '')}</div>${b.message ? `<div class="row k">Note: ${escHtml(b.message)}</div>` : ''}<div class="row k">Reference ${escHtml(b.ref)} · <span class="st ${escHtml(b.status)}">${escHtml(b.status)}</span></div>`;
+  const noStore = (res) => { res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer'); };
+  app.get('/b/:token', (req, res) => {
+    noStore(res);
+    const b = bookingForRestaurant(req.params.token);
+    if (!b) return res.status(404).send(bookingPage('Not found', '<h1>Booking not found</h1><p class="k">The link may be old: old bookings are deleted after a while.</p>'));
+    // Showing the page changes nothing (email programs open links to check them); only a button press does.
+    const act = b.status === 'waiting'
+      ? `<form method="post"><textarea name="note" rows="2" maxlength="300" placeholder="A note for the guest (optional)"></textarea><button class="ok" name="action" value="confirm">Confirm booking</button><button class="no" name="action" value="decline">Decline</button></form>`
+      : b.status === 'confirmed' && b.date >= bookingsToday() ? `<form method="post"><textarea name="note" rows="2" maxlength="300" placeholder="Why, for the guest (optional)"></textarea><button class="no" name="action" value="cancel">Cancel this booking</button></form>` : '';
+    res.send(bookingPage('Booking request', `<h1>Booking request</h1>${details(b)}${act}`));
+  });
+  app.post('/b/:token', express.urlencoded({ extended: false, limit: '4kb' }), rateLimit('booking-decide', 30, 600000), async (req, res) => {
+    noStore(res);
+    try {
+      const b = await decideBooking(bookingForRestaurant(req.params.token), String(req.body?.action || ''), req.body?.note, 'restaurant');
+      res.send(bookingPage('Done', `<h1>${b.status === 'confirmed' ? 'Confirmed' : b.status === 'declined' ? 'Declined' : 'Cancelled'}</h1><p class="k">${b.email ? `We have emailed ${escHtml(b.name.split(' ')[0])}.` : ''}</p>${details(b)}`));
+    } catch (err) {
+      res.status(err.status || 400).send(bookingPage('Not done', `<h1>Not done</h1><p class="k">${escHtml(err.message)}</p>`));
+    }
+  });
+  app.get('/g/:token', (req, res) => {
+    noStore(res);
+    const b = bookingForGuest(req.params.token);
+    if (!b) return res.status(404).send(bookingPage('Not found', '<h1>Booking not found</h1>'));
+    const can = ['waiting', 'confirmed'].includes(b.status) && b.date >= bookingsToday();
+    res.send(bookingPage('Your booking', `<h1>Your booking</h1>${details(b)}${can ? '<form method="post"><button class="no" name="action" value="cancel">Cancel my booking</button></form>' : ''}`));
+  });
+  app.post('/g/:token', express.urlencoded({ extended: false, limit: '1kb' }), rateLimit('booking-cancel', 20, 600000), async (req, res) => {
+    noStore(res);
+    try {
+      const b = await guestCancel(bookingForGuest(req.params.token));
+      res.send(bookingPage('Cancelled', `<h1>Your booking is cancelled</h1><p class="k">We have told them. Thank you for letting them know.</p>${details(b)}`));
+    } catch (err) {
+      res.status(err.status || 400).send(bookingPage('Not done', `<h1>Not done</h1><p class="k">${escHtml(err.message)}</p>`));
+    }
+  });
   app.get('/api/public/chat/:slug', (req, res) => {
     const kb = loadKnowledge(req.params.slug);
     if (!kb) return res.status(404).json({ error: 'No chatbot' });
@@ -200,6 +261,10 @@ export function createApp() {
   app.post('/api/client/live', rateLimit('client-live', 10, 600000));
   app.post('/api/client/live', asClient((id, req, res) => res.json(clientLiveChange(id, req.body?.text))));
   // Their "My business" dashboard: name and words, menu, photos.
+  app.get('/api/client/bookings', asClient((id, req, res) => res.json(clientBookings(id))));
+  app.post('/api/client/bookings/:bid', rateLimit('client-bookings', 60, 600000));
+  app.post('/api/client/bookings/:bid', asClient(async (id, req, res) => res.json(await clientDecideBooking(id, req.params.bid, String(req.body?.action || ''), req.body?.note))));
+  app.post('/api/client/booking-settings', asClient((id, req, res) => res.json(clientSaveBookingSettings(id, req.body || {}))));
   app.get('/api/client/profile', asClient((id, req, res) => res.json(clientProfile(id))));
   app.post('/api/client/profile', rateLimit('client-profile', 20, 600000));
   app.post('/api/client/profile', asClient((id, req, res) => res.json(saveClientProfile(id, req.body || {}))));
@@ -476,7 +541,11 @@ export function createApp() {
     res.json(decide(Number(req.params.id), action, comment));
   }));
 
-  app.get('/api/bookings', wrap((req, res) => res.json(listBookings(req.query.site))));
+  app.get('/api/bookings', wrap((req, res) => res.json(listAllBookings().filter((b) => !req.query.site || b.client_slug === req.query.site))));
+  app.post('/api/bookings/:id/decide', wrap(async (req, res) => {
+    try { res.json(await decideBooking(bookingById(req.params.id), String(req.body?.action || ''), req.body?.note, 'boss')); }
+    catch (err) { if (err instanceof BookingError) return res.status(err.status).json({ error: err.message }); throw err; }
+  }));
 
   app.get('/api/reports', wrap((req, res) => res.json(agencyReport(req.query.period === 'week' ? 'week' : 'day'))));
   app.get('/api/reports/export.csv', wrap((req, res) => {

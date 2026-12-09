@@ -14,7 +14,8 @@ import { baseUrl } from './packages.js';
 import { AGENCY } from '../employees/watermark.js';
 import { sendDirect } from './mailbox.js';
 import { StudioError, liveState, requestChange, welcome } from './studio.js';
-import { ContentError, addClientPhoto, contentOf, removeClientPhoto, saveMenu, saveTexts } from './clientcontent.js';
+import { ContentError, addClientPhoto, contentOf, refresh as refreshPages, removeClientPhoto, saveMenu, saveTexts } from './clientcontent.js';
+import { BookingError, bookingsForWorkspace, decideBooking, workspaceBooking } from './bookings.js';
 
 export class ClientError extends Error {}
 
@@ -357,3 +358,28 @@ export const clientSaveTexts = (accountId, body) => mine(accountId, (id) => save
 export const clientSaveMenu = (accountId, menu) => mine(accountId, (id) => saveMenu(id, menu));
 export const clientAddPhoto = (accountId, body) => mine(accountId, (id) => addClientPhoto(id, body));
 export const clientRemovePhoto = (accountId, photoId) => mine(accountId, (id) => removeClientPhoto(id, photoId));
+
+// ---------- the client's bookings ----------
+/** Their bookings (upcoming and the last 30 days) and their booking settings. */
+export const clientBookings = (accountId) => mine(accountId, (id) => bookingsForWorkspace(id));
+
+/** They confirm, decline or cancel one of their own bookings; the guest is emailed. */
+export async function clientDecideBooking(accountId, bookingId, action, note) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  const b = workspaceBooking(me.workspaceId, bookingId);
+  if (!b) throw new ClientError('That booking is not one of yours.');
+  try { await decideBooking(b, action, note, 'restaurant'); } catch (e) { if (e instanceof BookingError) throw new ClientError(e.message); throw e; }
+  return bookingsForWorkspace(me.workspaceId);
+}
+
+/** Their booking settings: where requests go, auto-confirm, tables per time, largest group, notice, how long kept. */
+export function clientSaveBookingSettings(accountId, body = {}) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  const w = getWorkspace(me.workspaceId);
+  try { saveDetails(w.lead_id, { ...getDetails(w.lead_id), bookings: body }); } catch (e) { throw new ClientError(e.message); }
+  refreshPages(w.id);
+  say(w.id, 'Client', 'Changed their booking settings.', 'client');
+  return bookingsForWorkspace(w.id);
+}

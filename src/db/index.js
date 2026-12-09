@@ -258,6 +258,17 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('workspace_messages') WHERE nam
 // Clients sign in with their email (older logins keep their username too).
 if (!db.prepare("SELECT 1 FROM pragma_table_info('client_accounts') WHERE name = 'email'").get()) db.exec('ALTER TABLE client_accounts ADD COLUMN email TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS client_accounts_email ON client_accounts(email)');
+// Bookings: a real date, time and party, the guest's email and phone apart, a status the restaurant sets,
+// and two secret links (the restaurant's to confirm or decline, the guest's to cancel).
+{
+  const have = new Set(db.prepare("SELECT name FROM pragma_table_info('bookings')").all().map((r) => r.name));
+  for (const [c, t] of [['date', 'TEXT'], ['time', 'TEXT'], ['guests', 'INTEGER'], ['email', 'TEXT'], ['phone', 'TEXT'], ['status', "TEXT NOT NULL DEFAULT 'waiting'"], ['ref', 'TEXT'], ['token', 'TEXT'], ['guest_token', 'TEXT'], ['decided_at', 'TEXT'], ['decided_by', 'TEXT'], ['note', 'TEXT'], ['notify_error', 'TEXT']]) {
+    if (!have.has(c)) db.exec(`ALTER TABLE bookings ADD COLUMN ${c} ${t}`);
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bookings_token ON bookings(token)');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bookings_guest_token ON bookings(guest_token)');
+  db.exec('CREATE INDEX IF NOT EXISTS bookings_slot ON bookings(client_slug, date, time)');
+}
 // Photos are served at a long random address (/media/<token>), so nobody can guess the next one.
 if (!db.prepare("SELECT 1 FROM pragma_table_info('media') WHERE name = 'token'").get()) db.exec('ALTER TABLE media ADD COLUMN token TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS media_token ON media(token)');

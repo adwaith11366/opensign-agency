@@ -43,6 +43,7 @@ export function refresh(workspaceId) {
     ? { ...spec, aiMenu, menu: d.menu.map((c) => ({ ...c, items: c.items.map((i) => ({ ...i })) })), menuSample: false }
     : { ...spec, aiMenu, menu: aiMenu.menu, menuSample: aiMenu.sample };
   spec = placeOwnPhotos(spec, w.materials);
+  spec.bookingRules = { maxGuests: d.bookings?.maxGuests || null };
   writePages(w, spec, w.status === 'Published');
   editOutput(s.o.id, { body: JSON.stringify(spec, null, 2) });
   return true;
