@@ -294,7 +294,7 @@ ${w.messages.map((m) => `- ${m.who}: ${m.text}`).join('\n')}
 const landingOf = (spec) => ({ ...spec, layout: { order: ['signatures', 'menu', ...(spec.layout?.custom || []).map((s) => s.id), 'reserve'], hidden: [], custom: spec.layout?.custom || [] } });
 
 /** Writes the client's pages from a spec: the live pages once published, otherwise the current drafts. */
-function writePages(w, spec, live) {
+export function writePages(w, spec, live) {
   const dir = join(SITES_DIR, spec.slug);
   if (live) {
     if (w.deliverables.website || !w.deliverables.landing) writeFile(dir, 'index.html', renderCinematic(spec));
@@ -305,7 +305,8 @@ function writePages(w, spec, live) {
     if (w.deliverables.qrmenu) writeFile(dir, 'menu.html', menuPage(spec, w, false));
     return;
   }
-  const file = (p) => (p && /\.html$/.test(p) ? p.split('/').pop() : null);
+  // A page file by name; a demo at the site's own address (ending in /) is its index.html.
+  const file = (p) => (p && /\.html$/.test(p) ? p.split('/').pop() : p && /^\/sites\/[a-z0-9-]+\/$/.test(p) ? 'index.html' : null);
   if (file(w.previews?.website)) writeFile(dir, file(w.previews.website), renderCinematic(spec));
   if (file(w.extra.landingPath)) writeFile(dir, file(w.extra.landingPath), renderCinematic(landingOf(spec)));
   if (file(w.extra.menuPath)) writeFile(dir, file(w.extra.menuPath), menuPage(spec, w, true));
