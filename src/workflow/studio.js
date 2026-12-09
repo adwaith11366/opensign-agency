@@ -7,9 +7,12 @@ import { db, nowIso } from '../db/index.js';
 import { generateJson, obj, str, arr, aiAvailable } from '../ai/index.js';
 import { getLead, getOutput, editOutput } from '../db/records.js';
 import { DEFAULT_ORDER, SECTION_NAMES } from '../employees/cinematic.js';
+import { SUBJECTS, hasPhotoFor } from '../photos/dishes.js';
+export { hasPhotoFor };
 import { contrast, fitColour } from '../employees/brand.js';
 import { getWorkspace, placeOwnPhotos, say, writePages } from './workspaces.js';
 import { clearOwnWords } from './clientcontent.js';
+import { getDetails, saveDetails } from '../employees/sitebuild.js';
 
 export class StudioError extends Error {}
 
@@ -65,10 +68,14 @@ export function requestChange(workspaceId, text) {
   const day = nowIso().slice(0, 10);
   const count = w.extra.liveDay === day ? w.extra.liveCount || 0 : 0;
   if (count >= PER_DAY) return answer(w.id, `That is ${PER_DAY} changes today, the most I can make in a day. I have passed this one to the team.`, { team: t });
+  // Arturs asked something before he could do the last request: this message is the client's answer to it.
+  const request = live?.state === 'asking' && live.pending
+    ? `${live.pending}\n\nYou asked the client: ${live.reply}\nThe client answered: ${t}`
+    : t;
   db.prepare('UPDATE workspaces SET extra = ? WHERE id = ?').run(JSON.stringify({ ...w.extra, liveDay: day, liveCount: count + 1 }), w.id);
-  setLive(w.id, { state: 'working', request: t, at: nowIso(), reply: '', steps: [{ text: 'Reading your request', done: false }] });
+  setLive(w.id, { state: 'working', request, at: nowIso(), reply: '', pending: null, missing: [], steps: [{ text: 'Reading your request', done: false }] });
   // The work runs on its own; the client's page asks every few seconds how it is going.
-  runChange(w.id, t).catch((err) => answer(w.id, `I could not make that change (${String(err.message).slice(0, 160)}). I have passed it to the team.`, { team: t, failed: true }));
+  runChange(w.id, request).catch((err) => answer(w.id, `I could not make that change (${String(err.message).slice(0, 160)}). I have passed it to the team.`, { team: t, failed: true }));
   return liveState(w.id);
 }
 
@@ -78,6 +85,18 @@ function answer(id, reply, { team = null, failed = false } = {}) {
   if (team) say(id, 'Arturs', `The client asked for a change I did not make live: "${team}"`);
   return liveState(id);
 }
+
+/** Arturs stops and asks: nothing on the site changes until the client answers (or uploads what is missing). */
+function ask(id, request, reply, missing = []) {
+  setLive(id, { state: 'asking', pending: request, missing, reply, at: nowIso(), steps: [] });
+  say(id, 'Arturs', reply, 'client');
+  return liveState(id);
+}
+
+const askFor = (missing) => {
+  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`;
+  return `I don't have a photo of ${list} yet, and I'd rather not put a random picture in its place. Could you upload ${missing.length === 1 ? 'one' : 'them'} with the "Upload a photo" button below? Or tell me "use a similar photo" and I'll use the closest one we have.`;
+};
 
 function step(id, text, finishPrevious = true) {
   const steps = (extraOf(id).live?.steps || []).map((s) => (finishPrevious ? { ...s, done: true } : s));
@@ -90,9 +109,15 @@ async function runChange(id, request) {
   const prev = parse(o?.body, null);
   if (!prev?.slug) throw new Error('the website file is missing');
   const sections = [...new Set([...DEFAULT_ORDER, ...(prev.layout?.order || [])])].filter((k) => SECTION_NAMES[k]).map((k) => `${k} (${SECTION_NAMES[k]})`).join(', ');
+  const own = w.materials.filter((m) => m.role !== 'video');
   const plan = await generateJson({
-    system: `You are Arturs, web developer at OpenSign AI, changing a client's draft website live while they watch. Decide what to change for the request, and answer the client in one or two friendly sentences, in first person, saying what you are changing. You can: rewrite wording (words), give a whole new style of fonts, colours and layout (newLook), choose new photos (newPhotos), set the main or background colour, hide or show sections. Sections: ${sections}. Never invent facts about the business (prices, awards, history). If something cannot be done here (a new domain, online payments, a logo design, an exact photo of their own), say the team will take it up and change nothing for it. Use the client's language.`,
-    prompt: `Business: ${w.lead.name} (${w.lead.category || 'business'})\nClient's request: """${request}"""\nCurrently hidden sections: ${(prev.layout?.hidden || []).join(', ') || 'none'}\nCurrent colours: main ${prev.brand?.colors?.accent || '?'}, background ${prev.brand?.colors?.bg || '?'}`,
+    system: `You are Arturs, web developer at OpenSign AI, changing a client's draft website live while they watch. Decide what to change for the request, and answer the client in one or two friendly sentences, in first person, saying what you are changing. You can: rewrite wording (words), give a whole new style of fonts, colours and layout (newLook), choose new photos (newPhotos), set the main or background colour, hide or show sections. Sections: ${sections}.
+Before you change anything, check you have what the request needs. Never fill a gap with a guess or a random picture: ask instead.
+- Every specific thing the client wants shown in a photo, or added as a dish, drink, product or service (it gets a photo on the site), goes in "pictured", one per item, named plainly (for example "Coca-Cola", "our logo", "our terrace"). The system checks whether a real photo exists.
+- If you need information you do not have (prices, facts, which item they mean, the exact words), put one short question in "question" and change nothing yet.
+- Set goAhead to yes only when the client has said to go ahead without what was missing (for example "use a similar photo", "do it without", "any photo is fine").
+Never invent facts about the business (prices, awards, history). If something cannot be done here (a new domain, online payments, designing a logo), say the team will take it up and change nothing for it. Use the client's language.`,
+    prompt: `Business: ${w.lead.name} (${w.lead.category || 'business'})\nClient's request: """${request}"""\nTheir own photos: ${own.map((m) => `${m.role}${m.alt ? `: ${m.alt}` : ''}`).join('; ') || 'none'}\nOur photo library has photos of: ${SUBJECTS.join(', ')}\nCurrent favourites on the site: ${(prev.copy?.signatures || []).map((x) => x.title).join(', ')}\nCurrently hidden sections: ${(prev.layout?.hidden || []).join(', ') || 'none'}\nCurrent colours: main ${prev.brand?.colors?.accent || '?'}, background ${prev.brand?.colors?.bg || '?'}`,
     schema: obj({
       reply: str('One or two sentences to the client: what you are changing'),
       words: str('yes or no: change the wording'),
@@ -104,21 +129,40 @@ async function runChange(id, request) {
       hide: arr(str('Section id to hide')),
       show: arr(str('Section id to show')),
       teamNote: str('What the team must do by hand, or empty'),
+      pictured: arr(str('A specific thing to show in a photo or add as an item')),
+      question: str('One short question if you need something from the client first, else empty'),
+      goAhead: str('yes or no: the client said to go ahead without what was missing'),
     }),
   });
+  // Ask first: missing information, or a photo we do not have.
+  const goAhead = yes(plan.goAhead);
+  const missing = [...new Set((Array.isArray(plan.pictured) ? plan.pictured : []).map((x) => String(x).trim()).filter(Boolean))].filter((x) => !hasPhotoFor(x, own));
+  if (!goAhead && String(plan.question || '').trim()) return ask(id, request, String(plan.question).trim().slice(0, 500), missing);
+  if (!goAhead && missing.length) return ask(id, request, askFor(missing), missing);
   const lead = getLead(w.lead_id);
   let spec = prev;
   const look = yes(plan.newLook), photos = yes(plan.newPhotos), words = yes(plan.words) && String(plan.wordsChange || '').trim();
   if (look || photos || words) {
     step(id, [words && 'Rewriting the words', look && 'Designing a new look', photos && 'Choosing new photos'].filter(Boolean).join(', '));
     // The client asked for new words: their own typed texts give way to Arturs's.
+    const theirWords = getDetails(w.lead_id).site;
     if (words) clearOwnWords(w.lead_id);
     const { buildCinematicSite } = await import('../employees/sitebuild.js');
     const built = await buildCinematicSite(lead, { previous: prev, slug: prev.slug, demo: prev.demo ?? true, newLook: look, newPhotos: photos, change: words || undefined });
     // What the workspace set (ordering, its own sections) stays; a new look brings its own layout.
     spec = { ...prev, ...built, ordering: prev.ordering, workspace: prev.workspace, layout: look ? { ...built.layout, custom: prev.layout?.custom || [] } : prev.layout };
-    // New photos start a new base; the business's own photos go back on top.
-    if (photos) { spec.libraryPhotos = null; spec.libraryVideo = built.video ?? null; placeOwnPhotos(spec, getWorkspace(id).materials); }
+    // New photos start a new base; new words may bring new favourites with their own library photos.
+    if (photos) { spec.libraryPhotos = null; spec.libraryVideo = built.video ?? null; }
+    else if (words && spec.libraryPhotos) spec.libraryPhotos = { ...spec.libraryPhotos, signatures: (built.photos?.signatures || []).map((x, i) => (String(x).startsWith('/media/') ? spec.libraryPhotos.signatures?.[i] ?? x : x)) };
+    placeOwnPhotos(spec, own);
+    // A new favourite the request brought in, with no real photo for it: ask instead of showing a random one.
+    const before = new Set((prev.copy?.signatures || []).map((x) => String(x.title).toLowerCase()));
+    const unphotographed = (spec.copy?.signatures || []).map((x) => x.title).filter((t) => t && !before.has(String(t).toLowerCase()) && !hasPhotoFor(t, own));
+    if (!goAhead && unphotographed.length) {
+      // Nothing changes while Arturs asks: the client's own words come back.
+      if (words) saveDetails(w.lead_id, { ...getDetails(w.lead_id), site: theirWords });
+      return ask(id, request, askFor(unphotographed), unphotographed);
+    }
   }
   const design = applyDesign(spec, plan);
   for (const what of design.did) step(id, what);

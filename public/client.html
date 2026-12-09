@@ -60,6 +60,11 @@
   .steps-live { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
   .steps-live li { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
   .steps-live .tick { color: #19a974; font-weight: 700; width: 16px; text-align: center; }
+  .ask-up { border: 1px dashed #0a6c96; background: #f3f9fc; border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; }
+  .ask-up-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ask-up select, .ask-up input[type=text] { width: 100%; font: inherit; padding: 7px; border: 1px solid #cfd6e0; border-radius: 8px; box-sizing: border-box; }
+  .logo-box { display: flex; gap: 14px; align-items: center; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px; margin-bottom: 14px; background: #fbfcfd; flex-wrap: wrap; }
+  .logo-box img { height: 64px; max-width: 200px; object-fit: contain; background: repeating-conic-gradient(#eef1f5 0 25%, #fff 0 50%) 0 0 / 14px 14px; border-radius: 8px; padding: 6px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
   .chips button { border: 1px solid #cfd6e0; background: #fff; border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
   .chips button:hover { border-color: #0a6c96; color: #0a6c96; }
@@ -118,6 +123,8 @@ function draw(p) {
   const y = window.scrollY;
   const step = p.stages.indexOf(p.status);
   const working = p.studio?.state === 'working';
+  const asking = p.studio?.state === 'asking';
+  const need = asking ? (p.studio.missing || []) : [];
   view.className = '';
   view.innerHTML = `
     <div class="panel"><h2>${esc(p.business)}</h2>
@@ -137,12 +144,18 @@ function draw(p) {
         <div class="agent-head"><div class="avatar${working ? ' live' : ''}">A</div><div><b>Arturs</b><div class="small muted">${working ? 'Working on your website now…' : 'Your web developer · changes your site while you watch'}</div></div></div>
         <div class="chat" id="chat">${p.messages.map((m) => `<div class="bubble ${m.who === 'You' ? 'me' : 'them'}"><small>${esc(m.who)} · ${esc(when(m.at))}</small>${esc(m.text.replace(/^Live change: /, ''))}</div>`).join('')}
           ${working ? `<div class="bubble them"><small>Arturs · now</small><ul class="steps-live">${(p.studio.steps || []).map((st) => `<li>${st.done ? '<span class="tick">✓</span>' : '<span class="spin dark"></span>'}${esc(st.text)}</li>`).join('')}</ul></div>` : ''}</div>
-        ${p.canChangeLive ? `<div class="chips">${['Make the colours warmer', 'Use new photos', 'Give it a fresh new look', 'Make the opening line shorter', 'Hide the booking section'].map((c) => `<button type="button" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+        ${need.length ? `<div class="ask-up" id="ask-up"><b class="small">Upload a photo for Arturs</b>
+          <div class="ask-up-row"><select id="au-role" aria-label="What the photo is">${Object.entries({ menu: 'A dish, drink or product', logo: 'Our logo', interior: 'Inside', exterior: 'Outside', hero: 'Opening photo', photo: 'Other' }).map(([k, v]) => `<option value="${k}" ${(/logo/i.test(need[0]) ? k === 'logo' : k === 'menu') ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          <input type="text" id="au-name" maxlength="120" value="${esc(need[0])}" aria-label="What is in the photo"></div>
+          <input type="file" id="au-file" accept="image/jpeg,image/png,image/webp" aria-label="Photo file">
+          <div class="ask-row"><button type="button" class="btn primary" id="au-go">Upload and continue</button><button type="button" class="btn" id="au-similar">Use a similar photo</button></div></div>` : ''}
+        ${p.canChangeLive && !asking ? `<div class="chips">${['Make the colours warmer', 'Use new photos', 'Give it a fresh new look', 'Make the opening line shorter', 'Hide the booking section'].map((c) => `<button type="button" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
         <form id="ask">
-          <label for="txt" class="small" style="margin-top:0">${p.canChangeLive ? 'What should Arturs change?' : 'Your message to the team'}</label>
+          <label for="txt" class="small" style="margin-top:0">${asking ? 'Your answer to Arturs' : p.canChangeLive ? 'What should Arturs change?' : 'Your message to the team'}</label>
           <textarea id="txt" rows="3" maxlength="1500" placeholder="${p.canChangeLive ? 'For example: use a dark green background and say we have vegan cakes' : 'Suggestions, questions or changes you would like'}" ${working ? 'disabled' : ''}></textarea>
-          <div class="ask-row">${p.canChangeLive ? `<button class="btn primary" id="go-live" ${working ? 'disabled' : ''}>Change it now</button>` : ''}<button class="btn" type="button" id="to-team" ${working ? 'disabled' : ''}>Send to the team</button><span class="small muted" id="said"></span></div>
+          <div class="ask-row">${p.canChangeLive ? `<button class="btn primary" id="go-live" ${working ? 'disabled' : ''}>${asking ? 'Answer Arturs' : 'Change it now'}</button>` : ''}<button class="btn" type="button" id="to-team" ${working ? 'disabled' : ''}>Send to the team</button><span class="small muted" id="said"></span></div>
         </form>
+        <a href="#" class="small" id="to-dash" style="margin-top:10px">Add your photos, logo, menu or details yourself in My business ↓</a>
       </div>
     </div>
     <div class="panel dash" style="margin-top:14px">
@@ -212,6 +225,21 @@ function draw(p) {
     try { draw(await call('/api/client/message', { kind: 'suggestion', text })); said().textContent = 'Sent to the team. Thank you.'; }
     catch (err) { said().textContent = err.message; }
   };
+  document.getElementById('to-dash').onclick = (e) => { e.preventDefault(); tab = 'photos'; document.querySelector('[data-tab="photos"]').click(); document.querySelector('.dash').scrollIntoView({ behavior: 'smooth' }); };
+  // Arturs asked for a photo: upload it here, and he carries on with the request.
+  const auGo = document.getElementById('au-go');
+  if (auGo) {
+    auGo.onclick = async () => {
+      const f = document.getElementById('au-file').files[0], name = document.getElementById('au-name').value.trim(), role = document.getElementById('au-role').value;
+      if (!f) return (said().textContent = 'Choose the photo first.');
+      try {
+        auGo.disabled = true; said().textContent = 'Uploading…';
+        content = await call('/api/client/photos', { role, alt: name, dataUrl: await shrink(f) });
+        draw(await call('/api/client/live', { text: `I have uploaded ${role === 'logo' ? 'our logo' : `a photo of ${name}`}. Please carry on.` }));
+      } catch (err) { auGo.disabled = false; said().textContent = err.message; }
+    };
+    document.getElementById('au-similar').onclick = async () => { try { draw(await call('/api/client/live', { text: 'Use a similar photo, that is fine. Go ahead.' })); } catch (err) { said().textContent = err.message; } };
+  }
   // While Arturs works, his steps update every 2 seconds; when he is done the page and the preview reload.
   clearInterval(poll);
   if (working) poll = setInterval(async () => {
@@ -313,6 +341,7 @@ function drawPhotos() {
   if (!el) return;
   el.className = '';
   el.innerHTML = `
+    ${(() => { const logo = c.photos.find((ph) => ph.role === 'logo'); return `<div class="logo-box">${logo ? `<img src="${esc(logo.src)}" alt="Your logo">` : '<div class="muted small" style="width:120px">No logo yet</div>'}<div style="flex:1;min-width:200px"><b>Your logo</b><div class="small muted">It shows at the top of your website instead of your name. A PNG with a see-through background looks best.</div></div><label class="btn" style="margin:0;cursor:pointer">${logo ? 'Change logo' : 'Upload logo'}<input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" hidden></label>${logo ? `<button type="button" class="x" data-delphoto="${logo.id}">Remove</button>` : ''}</div>`; })()}
     <p class="small muted" style="margin-top:0">Your own photos go on your website where they fit: the opening photo first, your dishes on the menu, inside and outside in their sections. ${c.photos.length} of ${c.maxPhotos}.</p>
     <div class="up-row">
       <div><label for="p-role">This photo is</label><select id="p-role">${Object.entries(c.roles).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
@@ -333,6 +362,19 @@ function drawPhotos() {
         content = await call('/api/client/photos', { role: role.value, alt: document.getElementById('p-alt').value, dataUrl: await shrink(f) });
       }
       drawPhotos(); reloadSite(); note(document.getElementById('p-said'), `Uploaded ${files.length === 1 ? 'your photo' : `${files.length} photos`}. Your website shows ${files.length === 1 ? 'it' : 'them'} now.`);
+    } catch (err) { note(document.getElementById('p-said'), err.message, true); }
+  };
+  document.getElementById('logo-file').onchange = async (e) => {
+    const f = e.target.files[0], said = document.getElementById('p-said');
+    if (!f) return;
+    try {
+      note(said, 'Uploading your logo…');
+      const old = c.photos.find((ph) => ph.role === 'logo');
+      // A logo keeps its see-through background: PNG files are sent as they are when small enough.
+      const dataUrl = f.type === 'image/png' && f.size < 1_500_000 ? await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); }) : await shrink(f);
+      content = await call('/api/client/photos', { role: 'logo', alt: 'Logo', dataUrl });
+      if (old) content = await call(`/api/client/photos/${old.id}/remove`, {});
+      drawPhotos(); reloadSite(); note(document.getElementById('p-said'), 'Your logo is on your website now.');
     } catch (err) { note(document.getElementById('p-said'), err.message, true); }
   };
   el.querySelectorAll('[data-delphoto]').forEach((b) => (b.onclick = async () => {

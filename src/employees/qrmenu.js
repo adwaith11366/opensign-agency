@@ -58,7 +58,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:24px}
 footer a{color:inherit}
 </style></head><body>
 ${demo ? `<div class="demo">Demo menu prepared for ${esc(b.name)} by OpenSign AI, not affiliated. ${ordering ? 'Orders here are not sent.' : ''}</div>` : ''}
-<header class="cover">${cover ? `<img src="${esc(img(cover, 1200))}" alt="">` : ''}<div><h1>${esc(b.name)}</h1><p>${esc(labels.tagline || b.address || '')}</p></div></header>
+<header class="cover">${cover ? `<img src="${esc(img(cover, 1200))}" alt="">` : ''}<div>${b.logo ? `<img class="logo" src="${esc(b.logo)}" alt="" style="height:56px;width:auto;max-width:60vw;object-fit:contain;display:block;margin-bottom:8px">` : ''}<h1>${esc(b.name)}</h1><p>${esc(labels.tagline || b.address || '')}</p></div></header>
 <nav class="tabs" id="tabs">${menu.map((cat, i) => `<a href="#c${i}"${i ? '' : ' class="on"'}>${esc(cat.category)}</a>`).join('')}</nav>
 <main>
 ${menu.map((cat, ci) => `<section id="c${ci}"><h2>${esc(cat.category)}</h2>${cat.items.map((it, ii) => `

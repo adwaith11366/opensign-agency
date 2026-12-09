@@ -104,3 +104,19 @@ test('a draft that already carries the watermark opens in the preview too', asyn
   assert.equal(r.status, 200);
   assert.match(await r.text(), /Built with its mark/);
 });
+
+test('Arturs knows which photos exist: theirs by name, the library by subject, and their logo', () => {
+  const mine = [{ role: 'menu', alt: 'Cola', src: '/media/1' }];
+  assert.equal(studio.hasPhotoFor('Coca-Cola', mine), true, 'their own photo named Cola');
+  assert.equal(studio.hasPhotoFor('Coca-Cola', []), false, 'no cola in the library: he must ask');
+  assert.equal(studio.hasPhotoFor('Cappuccino', []), true, 'the library has coffee');
+  assert.equal(studio.hasPhotoFor('our logo', []), false);
+  assert.equal(studio.hasPhotoFor('our logo', [{ role: 'logo', alt: 'Logo', src: '/media/2' }]), true);
+});
+
+test('a favourite gets the photo named for it, and the logo goes on the page', () => {
+  const s = { copy: { signatures: [{ title: 'Espresso' }, { title: 'Cola' }] }, photos: { hero: { shot1: { src: 'lib-hero' } }, signatures: ['lib-1', 'lib-2'], story: 'lib-story', social: [], trail: [], process: [] }, business: { name: 'X' }, menu: [], video: { src: 'v.mp4' } };
+  ws.placeOwnPhotos(s, [{ role: 'menu', alt: 'Cola', src: '/media/9' }, { role: 'logo', alt: 'Logo', src: '/media/7' }]);
+  assert.deepEqual(s.photos.signatures, ['lib-1', '/media/9'], 'Cola gets the Cola photo, not the first card');
+  assert.equal(s.business.logo, '/media/7');
+});
