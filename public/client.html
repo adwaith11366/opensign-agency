@@ -65,6 +65,27 @@
   .chips button:hover { border-color: #0a6c96; color: #0a6c96; }
   .ask-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   @media (max-width: 980px) { .studio { grid-template-columns: 1fr; } .frame-wrap, .frame-wrap iframe { min-height: 520px; } }
+  /* My business: tabs for name and words, menu, photos, contact details. */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e3e8ef; margin: 12px 0 16px; overflow-x: auto; }
+  .tabs button { border: 0; background: none; padding: 10px 14px; font: inherit; font-weight: 600; color: #5a6472; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+  .tabs button.on { color: #0a6c96; border-bottom-color: #0a6c96; }
+  .tab-body input[type=text], .tab-body input[type=number], .tab-body textarea, .tab-body select { width: 100%; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; box-sizing: border-box; }
+  .words-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+  .sig-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 6px; }
+  .sig-card { border: 1px solid #e3e8ef; border-radius: 10px; padding: 10px; }
+  .sig-card label { margin-top: 4px; }
+  .menu-sec { border: 1px solid #e3e8ef; border-radius: 10px; padding: 12px; margin-bottom: 12px; background: #fbfcfd; }
+  .menu-sec-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .menu-item { display: grid; grid-template-columns: 1.2fr 2fr 90px auto; gap: 8px; margin-bottom: 6px; align-items: center; }
+  .x { border: 1px solid #f1c4c0; background: #fff; color: #b42318; border-radius: 8px; padding: 7px 10px; cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; }
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+  .photo-card { border: 1px solid #e3e8ef; border-radius: 10px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+  .photo-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #eef1f5; }
+  .photo-card div { padding: 8px; font-size: 12.5px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .up-row { display: grid; grid-template-columns: 1.4fr 1.4fr 1.4fr auto; gap: 10px; align-items: end; }
+  .saved { color: #1d6b43; font-size: 13px; }
+  .err-t { color: #b42318; font-size: 13px; }
+  @media (max-width: 760px) { .words-grid, .up-row { grid-template-columns: 1fr; } .sig-grid { grid-template-columns: 1fr 1fr; } .menu-item { grid-template-columns: 1fr 80px; } .menu-item .desc { grid-column: 1 / -1; order: 3; } }
   .field-x { display: flex; gap: 6px; align-items: center; }
   .field-x input { flex: 1; min-width: 0; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; }
   .field-x button { border: 1px solid #cfd6e0; background: #fff; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #b42318; white-space: nowrap; }
@@ -92,7 +113,7 @@ async function call(path, body) {
   if (!res.ok) throw new Error(data.error || 'Something went wrong');
   return data;
 }
-let size = 'desktop', poll = null;
+let size = 'desktop', poll = null, tab = 'words', content = null, menuEdit = null;
 function draw(p) {
   const y = window.scrollY;
   const step = p.stages.indexOf(p.status);
@@ -124,6 +145,27 @@ function draw(p) {
         </form>
       </div>
     </div>
+    <div class="panel dash" style="margin-top:14px">
+      <div class="dash-head"><div><h2 style="font-size:20px">My business</h2><div class="small muted">Change your name, words, menu, photos and contact details. Your website shows each change as soon as you save.</div></div></div>
+      <div class="tabs" role="tablist">${[['words', 'Name and words'], ['menu', 'Menu'], ['photos', 'Photos'], ['contact', 'Contact details']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+      <div class="tab-body" data-body="words" ${tab === 'words' ? '' : 'hidden'}><div id="t-words" class="muted">Loading…</div></div>
+      <div class="tab-body" data-body="menu" ${tab === 'menu' ? '' : 'hidden'}><div id="t-menu" class="muted">Loading…</div></div>
+      <div class="tab-body" data-body="photos" ${tab === 'photos' ? '' : 'hidden'}><div id="t-photos" class="muted">Loading…</div></div>
+      <div class="tab-body" data-body="contact" ${tab === 'contact' ? '' : 'hidden'}>
+        <div><h3 style="margin-top:0">Contact details</h3>
+          <p class="small muted" style="margin-top:0">What your site shows. Add what is missing, change what is wrong, or remove what you do not want shown, then save: your pages show it straight away.</p>
+          <form id="det">
+            <div class="grid g2" style="gap:0 12px">
+              ${[['phone', 'Phone', 'tel', '+371 2000 0000'], ['email', 'Email on the site', 'email', 'hello@yourcafe.lv'], ['address', 'Address', 'text', 'Street 1, Riga'], ['website', 'Website', 'url', 'https://'], ['instagram', 'Instagram', 'text', '@yourcafe'], ['facebook', 'Facebook', 'text', 'page name or link'], ['tiktok', 'TikTok', 'text', '@yourcafe'], ['whatsapp', 'WhatsApp', 'tel', '+371 2000 0000']].map(([k, label, type, ph]) => { const off = p.contact.removed.includes(k); return `<div><label for="d-${k}">${label}</label><div class="field-x"><input id="d-${k}" name="${k}" type="${type}" value="${esc(p.contact[k])}" placeholder="${esc(off ? 'Not shown on your site' : ph)}"><button type="button" data-clear="${k}" title="Remove from my site" ${p.contact[k] ? '' : 'disabled'}>Remove</button></div>${off ? '<div class="off-note">Removed from your site. Type it again to show it.</div>' : ''}</div>`; }).join('')}
+            </div>
+            <label style="margin-top:12px">Opening hours ${p.contact.hoursKnown ? '' : '<span class="small muted">(we could not find them: please fill them in)</span>'}</label>
+            <label class="show-hours"><input type="checkbox" id="show-hours" ${p.contact.showHours ? 'checked' : ''}> Show opening hours on my site</label>
+            <div class="hours${p.contact.showHours ? '' : ' is-off'}">${Object.entries(p.contact.hours).map(([d, h]) => `<div class="hrow"><b>${DAYS[d]}</b><label class="small"><input type="checkbox" data-open="${d}" ${h ? 'checked' : ''}> Open</label><input type="time" data-from="${d}" value="${esc(h?.[0] || '09:00')}" ${h ? '' : 'disabled'}><span>to</span><input type="time" data-to="${d}" value="${esc(h?.[1] || '18:00')}" ${h ? '' : 'disabled'}></div>`).join('')}</div>
+            <button class="btn primary" style="margin-top:12px">Save my details</button> <span class="small" id="det-said"></span>
+          </form>
+        </div>
+      </div>
+    </div>
     <div class="grid g2" style="margin-top:14px;align-items:start">
       <div class="grid">
         <div class="panel"><h3>Your pages</h3>
@@ -136,22 +178,17 @@ function draw(p) {
           ${p.plan.questions.length ? `<div class="notice small"><b>We would like to know:</b><br>${p.plan.questions.map(esc).join('<br>')}</div>` : ''}</div>` : ''}
       </div>
       <div class="grid">
-        <div class="panel"><h3>Your details</h3>
-          <p class="small muted" style="margin-top:0">What your site shows. Add what is missing, change what is wrong, or remove what you do not want shown, then save: your pages show it straight away.</p>
-          <form id="det">
-            <div class="grid g2" style="gap:0 12px">
-              ${[['phone', 'Phone', 'tel', '+371 2000 0000'], ['email', 'Email on the site', 'email', 'hello@yourcafe.lv'], ['address', 'Address', 'text', 'Street 1, Riga'], ['website', 'Website', 'url', 'https://'], ['instagram', 'Instagram', 'text', '@yourcafe'], ['facebook', 'Facebook', 'text', 'page name or link'], ['tiktok', 'TikTok', 'text', '@yourcafe'], ['whatsapp', 'WhatsApp', 'tel', '+371 2000 0000']].map(([k, label, type, ph]) => { const off = p.contact.removed.includes(k); return `<div><label for="d-${k}">${label}</label><div class="field-x"><input id="d-${k}" name="${k}" type="${type}" value="${esc(p.contact[k])}" placeholder="${esc(off ? 'Not shown on your site' : ph)}"><button type="button" data-clear="${k}" title="Remove from my site" ${p.contact[k] ? '' : 'disabled'}>Remove</button></div>${off ? '<div class="off-note">Removed from your site. Type it again to show it.</div>' : ''}</div>`; }).join('')}
-            </div>
-            <label style="margin-top:12px">Opening hours ${p.contact.hoursKnown ? '' : '<span class="small muted">(we could not find them: please fill them in)</span>'}</label>
-            <label class="show-hours"><input type="checkbox" id="show-hours" ${p.contact.showHours ? 'checked' : ''}> Show opening hours on my site</label>
-            <div class="hours${p.contact.showHours ? '' : ' is-off'}">${Object.entries(p.contact.hours).map(([d, h]) => `<div class="hrow"><b>${DAYS[d]}</b><label class="small"><input type="checkbox" data-open="${d}" ${h ? 'checked' : ''}> Open</label><input type="time" data-from="${d}" value="${esc(h?.[0] || '09:00')}" ${h ? '' : 'disabled'}><span>to</span><input type="time" data-to="${d}" value="${esc(h?.[1] || '18:00')}" ${h ? '' : 'disabled'}></div>`).join('')}</div>
-            <button class="btn primary" style="margin-top:12px">Save my details</button> <span class="small" id="det-said"></span>
-          </form>
-        </div>
         ${p.work.length ? `<div class="panel"><h3>What the team is doing</h3><div class="work">${p.work.map((t) => `<div><span>${esc(t.who)}: ${esc(t.what)}</span><span class="tag ${esc(t.status)}">${esc(t.status)}</span></div>`).join('')}</div></div>` : ''}
       </div>
     </div>`;
   window.scrollTo(0, y);
+  // My business tabs.
+  document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll('[data-tab]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
+    document.querySelectorAll('[data-body]').forEach((x) => (x.hidden = x.dataset.body !== tab));
+  }));
+  if (content) drawDash(); else call('/api/client/content').then((c) => { content = c; drawDash(); }).catch((e) => { document.getElementById('t-words').textContent = e.message; });
   const chat = document.getElementById('chat'); chat.scrollTop = chat.scrollHeight;
   // Computer or phone size for the preview.
   document.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => {
@@ -202,6 +239,107 @@ function draw(p) {
   };
   const ok = document.getElementById('approve');
   if (ok) ok.onclick = async () => { if (confirm('Tell the team you are happy with this draft?')) draw(await call('/api/client/approve', {})); };
+}
+// ---------- My business ----------
+const reloadSite = () => { const f = document.getElementById('site'); if (f) f.src = `/client/preview/website?v=${Date.now()}`; };
+function note(el, text, bad = false) { el.className = bad ? 'err-t' : 'saved'; el.textContent = text; }
+async function save(path, body, said) {
+  note(said, 'Saving…');
+  try { content = await call(path, body); menuEdit = null; drawDash(); reloadSite(); const n = document.getElementById(said.id); if (n) note(n, 'Saved. Your website shows it now.'); }
+  catch (err) { note(said, err.message, true); }
+}
+function drawDash() {
+  drawWords(); drawMenu(); drawPhotos();
+}
+function drawWords() {
+  const c = content, el = document.getElementById('t-words');
+  if (!el) return;
+  el.className = '';
+  el.innerHTML = `
+    <p class="small muted" style="margin-top:0">Write your own words where you want them. A box you leave empty shows what we wrote (in grey).</p>
+    <label for="w-name">Business name on the site</label>
+    <input type="text" id="w-name" maxlength="60" value="${esc(c.name)}" placeholder="${esc(c.nameOurs)}">
+    <div class="words-grid">${c.texts.map((t) => `<div><label for="w-${t.key}">${esc(t.label)}</label>${t.max > 120
+      ? `<textarea id="w-${t.key}" data-text="${t.key}" rows="3" maxlength="${t.max}" placeholder="${esc(t.ours)}">${esc(t.mine)}</textarea>`
+      : `<input type="text" id="w-${t.key}" data-text="${t.key}" maxlength="${t.max}" value="${esc(t.mine)}" placeholder="${esc(t.ours)}">`}</div>`).join('')}</div>
+    ${c.signatures.length ? `<label style="margin-top:14px">Your favourites (the ${c.signatures.length} big cards)</label><div class="sig-grid">${c.signatures.map((x, i) => `<div class="sig-card"><label class="small" for="s-t-${i}">Name</label><input type="text" id="s-t-${i}" data-sig="${i}" data-f="title" maxlength="50" value="${esc(x.mine.title)}" placeholder="${esc(x.ours.title)}"><label class="small" for="s-x-${i}">Words</label><textarea id="s-x-${i}" data-sig="${i}" data-f="text" rows="3" maxlength="200" placeholder="${esc(x.ours.text)}">${esc(x.mine.text)}</textarea><label class="small" for="s-p-${i}">Price</label><input type="text" id="s-p-${i}" data-sig="${i}" data-f="price" maxlength="20" value="${esc(x.mine.price)}" placeholder="${esc(x.ours.price || 'for example €4.50')}"></div>`).join('')}</div>` : ''}
+    <div style="margin-top:14px"><button class="btn primary" id="w-save">Save name and words</button> <span id="w-said"></span></div>`;
+  document.getElementById('w-save').onclick = () => {
+    const copy = Object.fromEntries([...el.querySelectorAll('[data-text]')].map((i) => [i.dataset.text, i.value]));
+    const signatures = c.signatures.map((_, i) => Object.fromEntries([...el.querySelectorAll(`[data-sig="${i}"]`)].map((f) => [f.dataset.f, f.value])));
+    save('/api/client/texts', { name: document.getElementById('w-name').value, copy, signatures }, document.getElementById('w-said'));
+  };
+}
+function drawMenu() {
+  const el = document.getElementById('t-menu');
+  if (!el) return;
+  if (!menuEdit) menuEdit = JSON.parse(JSON.stringify(content.menu.length ? content.menu : [{ category: '', items: [{ name: '', desc: '', price: null }] }]));
+  el.className = '';
+  el.innerHTML = `
+    ${content.menuIsSample ? '<div class="notice small" style="margin-top:0">This is the sample menu we wrote. Change it to your real one, with your prices, and save.</div>' : `<p class="small muted" style="margin-top:0">Your ${esc(content.menuLabel)}, in sections. Prices in euro, for example 4.50.</p>`}
+    ${menuEdit.map((sec, si) => `<div class="menu-sec">
+      <div class="menu-sec-head"><input type="text" data-cat="${si}" maxlength="60" placeholder="Section name, for example Coffee" value="${esc(sec.category)}"><button type="button" class="x" data-delsec="${si}">Remove section</button></div>
+      ${sec.items.map((it, ii) => `<div class="menu-item"><input type="text" data-item="${si}.${ii}" data-f="name" maxlength="80" placeholder="Name" value="${esc(it.name)}" aria-label="Name"><input class="desc" type="text" data-item="${si}.${ii}" data-f="desc" maxlength="200" placeholder="A few words (optional)" value="${esc(it.desc || '')}" aria-label="Description"><input type="text" inputmode="decimal" data-item="${si}.${ii}" data-f="price" placeholder="Price" value="${it.price == null ? '' : esc(it.price)}" aria-label="Price"><button type="button" class="x" data-delitem="${si}.${ii}" aria-label="Remove ${esc(it.name || 'item')}">✕</button></div>`).join('')}
+      <button type="button" class="btn small" data-additem="${si}">+ Add item</button>
+    </div>`).join('')}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="m-addsec">+ Add section</button><button type="button" class="btn primary" id="m-save">Save menu</button><span id="m-said"></span></div>`;
+  const sync = () => {
+    el.querySelectorAll('[data-cat]').forEach((i) => (menuEdit[i.dataset.cat].category = i.value));
+    el.querySelectorAll('[data-item]').forEach((i) => { const [a, b] = i.dataset.item.split('.'); menuEdit[a].items[b][i.dataset.f] = i.value; });
+  };
+  el.querySelectorAll('[data-additem]').forEach((b) => (b.onclick = () => { sync(); menuEdit[b.dataset.additem].items.push({ name: '', desc: '', price: null }); drawMenu(); }));
+  el.querySelectorAll('[data-delitem]').forEach((b) => (b.onclick = () => { sync(); const [a, i] = b.dataset.delitem.split('.'); menuEdit[a].items.splice(i, 1); drawMenu(); }));
+  el.querySelectorAll('[data-delsec]').forEach((b) => (b.onclick = () => { sync(); if (confirm('Remove this whole section?')) { menuEdit.splice(b.dataset.delsec, 1); drawMenu(); } }));
+  document.getElementById('m-addsec').onclick = () => { sync(); menuEdit.push({ category: '', items: [{ name: '', desc: '', price: null }] }); drawMenu(); };
+  document.getElementById('m-save').onclick = () => {
+    sync();
+    const said = document.getElementById('m-said');
+    const bad = menuEdit.flatMap((c) => c.items).find((i) => String(i.price ?? '').trim() && Number.isNaN(Number(String(i.price).replace(',', '.').replace(/[€\s]/g, ''))));
+    if (bad) return note(said, `The price of "${bad.name || 'an item'}" should be a number, for example 4.50.`, true);
+    const menu = menuEdit.map((c) => ({ category: c.category.trim(), items: c.items.filter((i) => String(i.name).trim()).map((i) => ({ name: i.name.trim(), desc: (i.desc || '').trim(), price: String(i.price ?? '').trim() === '' ? null : Number(String(i.price).replace(',', '.').replace(/[€\s]/g, '')), tags: i.tags || [] })) })).filter((c) => c.items.length);
+    if (menu.some((c) => !c.category)) return note(said, 'Give every section a name, for example Coffee.', true);
+    save('/api/client/menu', { menu }, said);
+  };
+}
+// Photos are made smaller on the phone or computer before they are sent.
+const shrink = (file) => new Promise((resolve, reject) => {
+  const img = new Image();
+  img.onload = () => { const k = Math.min(1, 1800 / Math.max(img.width, img.height)); const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); resolve(cv.toDataURL('image/jpeg', 0.84)); URL.revokeObjectURL(img.src); };
+  img.onerror = () => reject(new Error('That file is not a photo.'));
+  img.src = URL.createObjectURL(file);
+});
+function drawPhotos() {
+  const c = content, el = document.getElementById('t-photos');
+  if (!el) return;
+  el.className = '';
+  el.innerHTML = `
+    <p class="small muted" style="margin-top:0">Your own photos go on your website where they fit: the opening photo first, your dishes on the menu, inside and outside in their sections. ${c.photos.length} of ${c.maxPhotos}.</p>
+    <div class="up-row">
+      <div><label for="p-role">This photo is</label><select id="p-role">${Object.entries(c.roles).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+      <div><label for="p-alt" id="p-alt-l">What is in it (optional)</label><input type="text" id="p-alt" maxlength="120" placeholder="For example: our terrace in summer"></div>
+      <div><label for="p-file">Photo files</label><input type="file" id="p-file" accept="image/jpeg,image/png,image/webp" multiple></div>
+      <div><button class="btn primary" id="p-up">Upload</button></div>
+    </div>
+    <div id="p-said" style="margin-top:6px"></div>
+    <div class="photo-grid">${c.photos.map((ph) => `<div class="photo-card"><img src="${esc(ph.src)}" alt="${esc(ph.alt)}" loading="lazy"><div><b>${esc((c.roles[ph.role] || ph.role).split(' (')[0])}</b><span class="muted">${esc(ph.alt && ph.alt !== c.roles[ph.role] ? ph.alt : '')}</span><button type="button" class="x" data-delphoto="${ph.id}" style="margin-top:auto">Remove</button></div></div>`).join('') || '<p class="muted">No photos of yours yet.</p>'}</div>`;
+  const role = document.getElementById('p-role');
+  role.onchange = () => { document.getElementById('p-alt-l').textContent = role.value === 'menu' ? 'Name of the dish or service' : 'What is in it (optional)'; document.getElementById('p-alt').placeholder = role.value === 'menu' ? 'Exactly as on your menu, for example Cinnamon bun' : 'For example: our terrace in summer'; };
+  document.getElementById('p-up').onclick = async () => {
+    const files = [...document.getElementById('p-file').files], said = document.getElementById('p-said');
+    if (!files.length) return note(said, 'Choose one or more photos first.', true);
+    try {
+      for (const [i, f] of files.entries()) {
+        note(said, `Uploading ${i + 1} of ${files.length}…`);
+        content = await call('/api/client/photos', { role: role.value, alt: document.getElementById('p-alt').value, dataUrl: await shrink(f) });
+      }
+      drawPhotos(); reloadSite(); note(document.getElementById('p-said'), `Uploaded ${files.length === 1 ? 'your photo' : `${files.length} photos`}. Your website shows ${files.length === 1 ? 'it' : 'them'} now.`);
+    } catch (err) { note(document.getElementById('p-said'), err.message, true); }
+  };
+  el.querySelectorAll('[data-delphoto]').forEach((b) => (b.onclick = async () => {
+    if (!confirm('Remove this photo from your website?')) return;
+    try { content = await call(`/api/client/photos/${b.dataset.delphoto}/remove`, {}); drawPhotos(); reloadSite(); note(document.getElementById('p-said'), 'Removed. Your website no longer shows it.'); }
+    catch (err) { note(document.getElementById('p-said'), err.message, true); }
+  }));
 }
 document.getElementById('out').onclick = async () => { await fetch('/api/client/logout', { method: 'POST' }); location.href = '/client'; };
 call('/api/client/project').then(draw).catch((e) => { view.textContent = e.message; });

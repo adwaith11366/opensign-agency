@@ -24,7 +24,7 @@ import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
-import { ClientError, checkClient, clientApprove, clientLive, clientLiveChange, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
+import { ClientError, checkClient, clientAddPhoto, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -49,6 +49,7 @@ export function createApp() {
   // On Render there is exactly one proxy in front (TRUST_PROXY=1).
   app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 'loopback');
   app.use('/api/photos', express.json({ limit: '4mb' }));
+  app.use('/api/client/photos', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '200kb' }));
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -195,6 +196,15 @@ export function createApp() {
   app.get('/api/client/live', asClient((id, req, res) => res.json(clientLive(id))));
   app.post('/api/client/live', rateLimit('client-live', 10, 600000));
   app.post('/api/client/live', asClient((id, req, res) => res.json(clientLiveChange(id, req.body?.text))));
+  // Their "My business" dashboard: name and words, menu, photos.
+  app.get('/api/client/content', asClient((id, req, res) => res.json(clientContent(id))));
+  app.post('/api/client/texts', rateLimit('client-texts', 30, 600000));
+  app.post('/api/client/texts', asClient((id, req, res) => res.json(clientSaveTexts(id, req.body || {}))));
+  app.post('/api/client/menu', rateLimit('client-menu', 30, 600000));
+  app.post('/api/client/menu', asClient((id, req, res) => res.json(clientSaveMenu(id, req.body?.menu))));
+  app.post('/api/client/photos', rateLimit('client-photos', 40, 600000));
+  app.post('/api/client/photos', asClient((id, req, res) => res.json(clientAddPhoto(id, req.body || {}))));
+  app.post('/api/client/photos/:pid/remove', asClient((id, req, res) => res.json(clientRemovePhoto(id, req.params.pid))));
   app.post('/api/client/details', rateLimit('client-details', 20, 600000));
   app.post('/api/client/details', asClient((id, req, res) => res.json(clientUpdateDetails(id, req.body || {}))));
   // Their drafts, watermarked like every demo, sandboxed like every site page.

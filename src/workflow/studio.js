@@ -8,7 +8,8 @@ import { generateJson, obj, str, arr, aiAvailable } from '../ai/index.js';
 import { getLead, getOutput, editOutput } from '../db/records.js';
 import { DEFAULT_ORDER, SECTION_NAMES } from '../employees/cinematic.js';
 import { contrast, fitColour } from '../employees/brand.js';
-import { getWorkspace, say, writePages } from './workspaces.js';
+import { getWorkspace, placeOwnPhotos, say, writePages } from './workspaces.js';
+import { clearOwnWords } from './clientcontent.js';
 
 export class StudioError extends Error {}
 
@@ -110,10 +111,14 @@ async function runChange(id, request) {
   const look = yes(plan.newLook), photos = yes(plan.newPhotos), words = yes(plan.words) && String(plan.wordsChange || '').trim();
   if (look || photos || words) {
     step(id, [words && 'Rewriting the words', look && 'Designing a new look', photos && 'Choosing new photos'].filter(Boolean).join(', '));
+    // The client asked for new words: their own typed texts give way to Arturs's.
+    if (words) clearOwnWords(w.lead_id);
     const { buildCinematicSite } = await import('../employees/sitebuild.js');
     const built = await buildCinematicSite(lead, { previous: prev, slug: prev.slug, demo: prev.demo ?? true, newLook: look, newPhotos: photos, change: words || undefined });
     // What the workspace set (ordering, its own sections) stays; a new look brings its own layout.
     spec = { ...prev, ...built, ordering: prev.ordering, workspace: prev.workspace, layout: look ? { ...built.layout, custom: prev.layout?.custom || [] } : prev.layout };
+    // New photos start a new base; the business's own photos go back on top.
+    if (photos) { spec.libraryPhotos = null; spec.libraryVideo = built.video ?? null; placeOwnPhotos(spec, getWorkspace(id).materials); }
   }
   const design = applyDesign(spec, plan);
   for (const what of design.did) step(id, what);

@@ -163,6 +163,40 @@ export const isWorkspaceBuild = (t) => /^Build the client project for /.test(t.t
 
 const near = (a, b) => { const x = String(a).toLowerCase().trim(); const y = String(b).toLowerCase().trim(); return x && y && (x === y || x.includes(y) || y.includes(x)); };
 
+const ownPhotoList = (materials) => { const by = (role) => materials.filter((m) => m.role === role).map((m) => m.src); return [...by('interior'), ...by('seating'), ...by('exterior'), ...by('photo'), ...by('menu')]; };
+
+/**
+ * The business's own photos (added by the Boss or by the client) go where they fit: interior into the story,
+ * seating by the booking form, outside as the visit backdrop, dishes on the signatures and the menu.
+ * Starts each time from the photos the site had before any of theirs, so a removed photo leaves no gap.
+ */
+export function placeOwnPhotos(spec, materials) {
+  if (!spec.libraryPhotos) spec.libraryPhotos = JSON.parse(JSON.stringify(spec.photos));
+  const base = JSON.parse(JSON.stringify(spec.libraryPhotos));
+  const by = (role) => materials.filter((m) => m.role === role).map((m) => m.src);
+  const p = { ...spec.photos, ...base };
+  const take = (role, fallback) => by(role)[0] || fallback;
+  p.story = take('interior', p.story);
+  p.reserve = take('seating', p.reserve);
+  p.visit = take('exterior', p.visit);
+  const own = ownPhotoList(materials);
+  if (own.length) {
+    p.social = [...own, ...(p.social || [])].slice(0, 6);
+    p.trail = [...by('menu'), ...own, ...(p.trail || [])].slice(0, 8);
+    p.signatures = (p.signatures || []).map((x, i) => by('menu')[i] || x);
+    p.process = (p.process || []).map((x, i) => [...by('interior'), ...by('seating')][i] || x);
+  }
+  if (by('hero')[0]) p.hero = { ...p.hero, shot1: { src: by('hero')[0], focus: [0.5, 0.5], steam: [0.5, 0.42] } };
+  spec.photos = p;
+  // Their own opening photo shows instead of our opening video; without one, the video comes back.
+  if (!('libraryVideo' in spec)) spec.libraryVideo = spec.video ?? null;
+  spec.video = by('hero')[0] ? null : spec.libraryVideo;
+  // Menu photos: a dish photo added under the dish's name, else a library photo of that dish.
+  const menuPhotos = materials.filter((m) => m.role === 'menu');
+  spec.menu = (spec.menu || []).map((c) => ({ ...c, items: (c.items || []).map((it) => ({ ...it, photo: menuPhotos.find((m) => near(m.alt, it.name))?.src || (String(it.photo || '').startsWith('/media/') ? null : it.photo) || null })) }));
+  return spec;
+}
+
 /** Arturs builds, from the approved plan, with the client's photos, menu and colours. */
 export async function buildWorkspace(task) {
   const id = Number(/WORKSPACE: (\d+)/.exec(task.description)[1]);
@@ -198,28 +232,15 @@ export async function buildWorkspace(task) {
       else if (c1) col.accent2 = fitColour(c1, col.bg, 4.5);
       col.onAccent = contrast('#ffffff', col.accent) >= contrast('#111111', col.accent) ? '#ffffff' : '#111111';
     }
-    // Their own photos go where they fit: interior into the story, seating by the booking form, outside as the visit backdrop.
-    const by = (role) => w.materials.filter((m) => m.role === role).map((m) => m.src);
+    // The photos the site had before any of the business's own: kept from the last build unless new ones were picked.
+    if (prev?.libraryPhotos) { spec.libraryPhotos = prev.libraryPhotos; if ('libraryVideo' in prev) spec.libraryVideo = prev.libraryVideo; }
+    placeOwnPhotos(spec, w.materials);
+    const own = ownPhotoList(w.materials);
     const p = spec.photos;
-    const take = (role, fallback) => by(role)[0] || fallback;
-    p.story = take('interior', p.story);
-    p.reserve = take('seating', p.reserve);
-    p.visit = take('exterior', p.visit);
-    const own = [...by('interior'), ...by('seating'), ...by('exterior'), ...by('photo'), ...by('menu')];
-    if (own.length) {
-      p.social = [...own, ...p.social].slice(0, 6);
-      p.trail = [...by('menu'), ...own, ...p.trail].slice(0, 8);
-      p.signatures = p.signatures.map((s, i) => by('menu')[i] || s);
-      p.process = p.process.map((s, i) => [...by('interior'), ...by('seating')][i] || s);
-    }
-    if (by('hero')[0]) p.hero.shot1 = { src: by('hero')[0], focus: [0.5, 0.5], steam: [0.5, 0.42] };
     spec.layout = { order: w.plan.order, hidden: w.plan.hidden, custom: w.plan.custom.map((s) => (s.kind === 'gallery' ? { ...s, photos: own.length ? own : p.social } : s)) };
     spec.ordering = Boolean(w.deliverables.ordering);
     spec.workspace = id;
     spec.credits = own.length ? [...(spec.credits || [])] : spec.credits;
-    // Menu photos: a dish photo the Boss added under the dish's name, else a library photo of that dish.
-    const menuPhotos = w.materials.filter((m) => m.role === 'menu');
-    spec.menu = spec.menu.map((c) => ({ ...c, items: c.items.map((it) => ({ ...it, photo: menuPhotos.find((m) => near(m.alt, it.name))?.src || (String(it.photo || '').startsWith('/media/') ? null : it.photo) || null })) }));
 
     const dir = join(SITES_DIR, slug);
     const tag = task.task_id.toLowerCase();

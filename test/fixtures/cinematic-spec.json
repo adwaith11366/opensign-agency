@@ -1,0 +1,790 @@
+{
+  "template": "cinematic",
+  "slug": "fixture-cafe",
+  "demo": true,
+  "lang": "en",
+  "business": {
+    "name": "Kafejnīca Ābele",
+    "shortName": "Kafejnīca Ābele",
+    "category": "cafe",
+    "address": "Brīvības iela 1, Rīga",
+    "phone": "+371 2000 0000",
+    "email": "owner@abele.lv",
+    "hours": {
+      "0": null,
+      "1": {
+        "open": "08:00",
+        "close": "18:00"
+      },
+      "2": {
+        "open": "08:00",
+        "close": "18:00"
+      },
+      "3": {
+        "open": "08:00",
+        "close": "18:00"
+      },
+      "4": {
+        "open": "08:00",
+        "close": "18:00"
+      },
+      "5": {
+        "open": "08:00",
+        "close": "18:00"
+      },
+      "6": {
+        "open": "10:00",
+        "close": "16:00"
+      }
+    },
+    "hoursText": "Mo-Fr 08:00-18:00; Sa 10:00-16:00",
+    "mapsUrl": "https://www.google.com/maps/search/?api=1&query=Kafejn%C4%ABca%20%C4%80bele%20Br%C4%ABv%C4%ABbas%20iela%201%2C%20R%C4%ABga",
+    "socials": [
+      {
+        "id": "instagram",
+        "label": "Instagram",
+        "url": "https://www.instagram.com/abele"
+      },
+      {
+        "id": "maps",
+        "label": "Google Maps",
+        "url": "https://www.google.com/maps/search/?api=1&query=Kafejn%C4%ABca%20%C4%80bele%20Br%C4%ABv%C4%ABbas%20iela%201%2C%20R%C4%ABga"
+      }
+    ],
+    "handle": "@abele",
+    "orderUrl": null
+  },
+  "profile": {},
+  "brand": {
+    "look": "street",
+    "mood": "bold",
+    "note": "lemongrass, chilli red, banana-leaf green",
+    "fonts": {
+      "display": "DM Serif Display",
+      "body": "DM Sans"
+    },
+    "colors": {
+      "bg": "#d03136",
+      "bg2": "#843234",
+      "ink": "#ffffff",
+      "muted": "#fbf9f9",
+      "accent": "#f7c876",
+      "accent2": "#f68a86",
+      "onAccent": "#111111",
+      "soft": "rgba(255,255,255,0.12)",
+      "field": "rgba(0,0,0,0.25)"
+    },
+    "grade": "saturate(1.16) contrast(1.06) brightness(1.02) sepia(0.09)",
+    "radius": 10,
+    "particles": "steam",
+    "light": "warm"
+  },
+  "copy": {
+    "eyebrow": "Café on Brīvības iela",
+    "heroTitle": "Morning at Ābele",
+    "heroSub": "Fresh bakes and slow coffee, five minutes from the old town.",
+    "heroLate": "Come in, stay a while.",
+    "heroButton": "See the menu",
+    "marquee1": [
+      "Coffee",
+      "Pastries",
+      "Breakfast",
+      "Lunch"
+    ],
+    "marquee2": [
+      "Brīvības iela",
+      "Rīga",
+      "Open daily"
+    ],
+    "storyHead": "A neighbourhood room for coffee and something warm.",
+    "storyLead": "People come for breakfast and stay for a second cup. The counter fills up again at lunch.",
+    "typewriter": [
+      "Fresh every morning"
+    ],
+    "processEyebrow": "A visit",
+    "processHead": "How a visit goes",
+    "process": [
+      {
+        "title": "Order at the counter",
+        "text": "Order at the counter, the way most mornings go here."
+      },
+      {
+        "title": "Find a seat",
+        "text": "Find a seat, the way most mornings go here."
+      },
+      {
+        "title": "Coffee comes to you",
+        "text": "Coffee comes to you, the way most mornings go here."
+      },
+      {
+        "title": "Take a bun home",
+        "text": "Take a bun home, the way most mornings go here."
+      }
+    ],
+    "signaturesHead": "What people order",
+    "signatures": [
+      {
+        "title": "Cinnamon bun",
+        "text": "A plain line about cinnamon bun.",
+        "price": ""
+      },
+      {
+        "title": "Flat white",
+        "text": "A plain line about flat white.",
+        "price": ""
+      },
+      {
+        "title": "Avocado toast",
+        "text": "A plain line about avocado toast.",
+        "price": ""
+      },
+      {
+        "title": "Rye bread soup",
+        "text": "A plain line about rye bread soup.",
+        "price": ""
+      }
+    ],
+    "menuHead": "Menu",
+    "trailHead": "A closer look",
+    "reserveHead": "Book a table",
+    "reserveLead": "Tell us when you are coming.",
+    "visitHead": "Find us",
+    "sampleMenu": [
+      {
+        "category": "Coffee",
+        "items": [
+          {
+            "name": "Espresso",
+            "desc": "Short and strong",
+            "tags": []
+          },
+          {
+            "name": "Latte",
+            "desc": "Milky",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "category": "Bakery",
+        "items": [
+          {
+            "name": "Cinnamon bun",
+            "desc": "Warm",
+            "tags": []
+          },
+          {
+            "name": "Croissant",
+            "desc": "Butter",
+            "tags": []
+          }
+        ]
+      }
+    ],
+    "ownMenu": []
+  },
+  "menu": [
+    {
+      "category": "Coffee",
+      "items": [
+        {
+          "name": "Espresso",
+          "desc": "Short and strong",
+          "price": null,
+          "tags": [],
+          "photo": "https://images.unsplash.com/photo-1558416165-5fb04b79b0e7"
+        },
+        {
+          "name": "Latte",
+          "desc": "Milky",
+          "price": null,
+          "tags": [],
+          "photo": "https://images.unsplash.com/photo-1761783768352-e7f42bfa9988"
+        }
+      ]
+    },
+    {
+      "category": "Bakery",
+      "items": [
+        {
+          "name": "Cinnamon bun",
+          "desc": "Warm",
+          "price": null,
+          "tags": [],
+          "photo": "https://images.unsplash.com/photo-1742771737040-ec5f8fb9a9f0"
+        },
+        {
+          "name": "Croissant",
+          "desc": "Butter",
+          "price": null,
+          "tags": [],
+          "photo": "https://images.unsplash.com/photo-1710220988376-16dbd51fd1de"
+        }
+      ]
+    }
+  ],
+  "menuSample": true,
+  "ownSite": null,
+  "layout": {
+    "order": [
+      "marquee",
+      "story",
+      "process",
+      "signatures",
+      "menu",
+      "trail",
+      "reviews",
+      "reserve",
+      "social"
+    ],
+    "hidden": []
+  },
+  "reviews": [],
+  "facts": {},
+  "photos": {
+    "hero": {
+      "shot1": {
+        "src": "/tpl/cinematic/video/coffee-6769788.jpg",
+        "focus": [
+          0.76,
+          0.5
+        ],
+        "steam": [
+          0.5,
+          0.45
+        ]
+      },
+      "shot2": {
+        "src": "https://images.unsplash.com/photo-1652507733698-b0c536a92cd4",
+        "focus": [
+          0.5,
+          0.5
+        ],
+        "by": "Indra Projects",
+        "id": "1652507733698-b0c536a92cd4",
+        "source": "https://unsplash.com/photos/1652507733698-b0c536a92cd4",
+        "licence": "Unsplash licence"
+      }
+    },
+    "story": "https://images.unsplash.com/photo-1760163178873-7644a924519e",
+    "process": [
+      "https://images.unsplash.com/photo-1475296204602-08d15839e95f",
+      "https://images.unsplash.com/photo-1763647872237-c76e660cf38b",
+      "https://images.unsplash.com/photo-1760163178873-7644a924519e",
+      "https://images.unsplash.com/photo-1615200961517-d347f6f919ef"
+    ],
+    "signatures": [
+      "https://images.unsplash.com/photo-1653592656327-bed286768abc",
+      "https://images.unsplash.com/photo-1658646479124-bc31e6849497",
+      "https://images.unsplash.com/photo-1515041761709-f9fc96e04cd3",
+      "https://images.unsplash.com/photo-1680137248903-7af5d51a3350"
+    ],
+    "reserve": "https://images.unsplash.com/photo-1782050419194-6c40b154d7d0",
+    "social": [
+      "https://images.unsplash.com/photo-1481070414801-51fd732d7184",
+      "https://images.unsplash.com/photo-1563311977-d285756282dc",
+      "https://images.unsplash.com/photo-1515442261605-65987783cb6a",
+      "https://images.unsplash.com/photo-1503240778100-fd245e17a273",
+      "https://images.unsplash.com/photo-1776548736734-0654a4d8b7ec",
+      "https://images.unsplash.com/photo-1497935586351-b67a49e012bf"
+    ],
+    "visit": "https://images.unsplash.com/photo-1501721358449-1505ca840822",
+    "trail": [
+      "https://images.unsplash.com/photo-1667298216085-b0bf5a2e1944",
+      "https://images.unsplash.com/photo-1775582662806-2972d4878175",
+      "https://images.unsplash.com/photo-1785288661906-9c71358c5785",
+      "https://images.unsplash.com/photo-1739723745132-97df9db49db2",
+      "https://images.unsplash.com/photo-1759050475187-674550fa911e",
+      "https://images.unsplash.com/photo-1793090226471-b4014fca2e52",
+      "https://images.unsplash.com/photo-1521017432531-fbd92d768814",
+      "https://images.unsplash.com/photo-1676300187140-00828e014d2a"
+    ]
+  },
+  "video": {
+    "src": "/tpl/cinematic/video/coffee-6769788.mp4",
+    "mobile": null,
+    "poster": "/tpl/cinematic/video/coffee-6769788.jpg",
+    "by": "K",
+    "source": "https://www.pexels.com/video/6769788/",
+    "licence": "Pexels licence",
+    "subject": "espresso dripping",
+    "focus": [
+      0.76,
+      0.5
+    ]
+  },
+  "credits": [
+    {
+      "by": "yusefturin",
+      "source": "https://unsplash.com/photos/1673846685646-675aca3b2d11"
+    },
+    {
+      "by": "Indra Projects",
+      "source": "https://unsplash.com/photos/1652507733698-b0c536a92cd4"
+    },
+    {
+      "by": "nameless 3791",
+      "source": "https://unsplash.com/photos/1760163178873-7644a924519e"
+    },
+    {
+      "by": "GC Libraries Creative Tech Lab",
+      "source": "https://unsplash.com/photos/espresso-dripping-into-a-porcelain-mug-from-a-steel-machine-wiOEVPVRfW4"
+    },
+    {
+      "by": "Christopher Chung",
+      "source": "https://unsplash.com/photos/cup-of-coffee-with-latte-art-and-croissants-lMSmhRDS0Ik"
+    },
+    {
+      "by": "Crazy Cake",
+      "source": "https://unsplash.com/photos/brown-and-white-cake-on-white-ceramic-plate-5-vwhoWr2vk"
+    },
+    {
+      "by": "Rob Sarmiento",
+      "source": "https://unsplash.com/photos/pastry-bread-with-white-syrup-RbqgLewxyXo"
+    },
+    {
+      "by": "Amy Vosters",
+      "source": "https://unsplash.com/photos/a-restaurant-with-tables-and-chairs-and-a-counter-WdE9JhjDb0M"
+    },
+    {
+      "by": "Brooke Cagle",
+      "source": "https://unsplash.com/photos/1507914372368-b2b085b925a1"
+    },
+    {
+      "by": "Edwin Petrus",
+      "source": "https://unsplash.com/photos/a-patio-with-tables-and-chairs-and-an-umbrella-FrVsyYZvfP8"
+    },
+    {
+      "by": "Trista Le",
+      "source": "https://unsplash.com/photos/empty-cafe-tables-by-window-overlooking-a-sunny-street-uVOA8Gew0zw"
+    },
+    {
+      "by": "Eaters Collective",
+      "source": "https://unsplash.com/photos/ham-sandwich-on-white-surface-Gg5-K-mJwuQ"
+    },
+    {
+      "by": "Armin Lotfi",
+      "source": "https://unsplash.com/photos/1563311977-d285756282dc"
+    },
+    {
+      "by": "John",
+      "source": "https://unsplash.com/photos/person-holding-white-cup-pouring-coffee-ydju9gb6fiI"
+    },
+    {
+      "by": "Lex Sirikiat",
+      "source": "https://unsplash.com/photos/coffee-on-white-ceramic-mug-1tEkissU8dY"
+    },
+    {
+      "by": "Scott K",
+      "source": "https://unsplash.com/photos/fresh-espresso-pouring-from-a-coffee-machine-portafilter-YkS-mhaOjLI"
+    },
+    {
+      "by": "Nathan Dumlao",
+      "source": "https://unsplash.com/photos/1497935586351-b67a49e012bf"
+    },
+    {
+      "by": "Kaley  Dykstra",
+      "source": "https://unsplash.com/photos/baked-pastry-on-white-ceramic-saucer-E5Yb_0jua2U"
+    },
+    {
+      "by": "Sam Lashbrooke",
+      "source": "https://unsplash.com/photos/a-plate-of-cake-and-a-strawberry-spU87Y_ObL4"
+    },
+    {
+      "by": "Kamilla Isalieva",
+      "source": "https://unsplash.com/photos/tray-of-freshly-baked-cinnamon-buns-3IZq0613Llw"
+    },
+    {
+      "by": "Alexas_Fotos",
+      "source": "https://unsplash.com/photos/1785288661906-9c71358c5785"
+    },
+    {
+      "by": "Tasha Kostyuk",
+      "source": "https://unsplash.com/photos/a-group-of-people-sitting-at-a-table-in-a-restaurant-yGAXnEqpvVk"
+    },
+    {
+      "by": "Johan Mouchet",
+      "source": "https://unsplash.com/photos/people-enjoying-lunch-at-an-outdoor-cafe-under-umbrellas-MEZ0rALHk24"
+    },
+    {
+      "by": "Julie Le",
+      "source": "https://unsplash.com/photos/outdoor-cafe-deck-with-wooden-furniture-IB4TjEmirnc"
+    },
+    {
+      "by": "Petr Sevcovic",
+      "source": "https://unsplash.com/photos/1521017432531-fbd92d768814"
+    },
+    {
+      "by": "Orkun Orcan",
+      "source": "https://unsplash.com/photos/a-sandwich-with-meat-cheese-and-peppers-on-a-cutting-board-ROAHX0o6IuQ"
+    },
+    {
+      "by": "James Butterly",
+      "source": "https://unsplash.com/photos/a-close-up-of-a-pastry-in-a-container-pW7vRmZCG_U"
+    },
+    {
+      "by": "Đồng Phục Hải Triều",
+      "source": "https://unsplash.com/photos/a-cup-of-coffee-and-a-teapot-on-a-table-ZJDgyKTsYoM"
+    },
+    {
+      "by": "Anna Pelzer",
+      "source": "https://unsplash.com/photos/two-sliced-breads-with-avocado-on-top-QcUJLRMDryQ"
+    },
+    {
+      "by": "Seiya Maeda",
+      "source": "https://unsplash.com/photos/a-wooden-bowl-filled-with-soup-next-to-chopsticks-Mk3NKQboQkA"
+    },
+    {
+      "by": "Kevin Butz",
+      "source": "https://unsplash.com/photos/espresso-cups-on-espresso-maker-BBFRIGifYQ8"
+    },
+    {
+      "by": "Steph Quernemoen",
+      "source": "https://unsplash.com/photos/a-white-cup-of-coffee-with-latte-art-IHR3-sOUcT0"
+    },
+    {
+      "by": "aw",
+      "source": "https://unsplash.com/photos/a-delicious-cinnamon-roll-on-a-white-plate-KCgVGobIjgc"
+    },
+    {
+      "by": "Ngo Ngoc Khai Huyen",
+      "source": "https://unsplash.com/photos/croissants-with-almonds-on-top-of-them-on-a-tray-6TOCyFfDN9Q"
+    }
+  ],
+  "sources": [
+    {
+      "src": "https://images.unsplash.com/photo-1673846685646-675aca3b2d11",
+      "by": "yusefturin",
+      "source": "https://unsplash.com/photos/1673846685646-675aca3b2d11",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1652507733698-b0c536a92cd4",
+      "by": "Indra Projects",
+      "source": "https://unsplash.com/photos/1652507733698-b0c536a92cd4",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1760163178873-7644a924519e",
+      "by": "nameless 3791",
+      "source": "https://unsplash.com/photos/a-cup-of-coffee-with-latte-art-on-a-saucer-T3fFz5W0Foc",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1475296204602-08d15839e95f",
+      "by": "GC Libraries Creative Tech Lab",
+      "source": "https://unsplash.com/photos/espresso-dripping-into-a-porcelain-mug-from-a-steel-machine-wiOEVPVRfW4",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1763647872237-c76e660cf38b",
+      "by": "Christopher Chung",
+      "source": "https://unsplash.com/photos/cup-of-coffee-with-latte-art-and-croissants-lMSmhRDS0Ik",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1760163178873-7644a924519e",
+      "by": "nameless 3791",
+      "source": "https://unsplash.com/photos/1760163178873-7644a924519e",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1615200961517-d347f6f919ef",
+      "by": "Crazy Cake",
+      "source": "https://unsplash.com/photos/brown-and-white-cake-on-white-ceramic-plate-5-vwhoWr2vk",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1514509152927-0403a1b6a2d8",
+      "by": "Rob Sarmiento",
+      "source": "https://unsplash.com/photos/pastry-bread-with-white-syrup-RbqgLewxyXo",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1689037676470-b72230d5236e",
+      "by": "Amy Vosters",
+      "source": "https://unsplash.com/photos/a-restaurant-with-tables-and-chairs-and-a-counter-WdE9JhjDb0M",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1507914372368-b2b085b925a1",
+      "by": "Brooke Cagle",
+      "source": "https://unsplash.com/photos/1507914372368-b2b085b925a1",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1689075326462-581d7705c0ef",
+      "by": "Edwin Petrus",
+      "source": "https://unsplash.com/photos/a-patio-with-tables-and-chairs-and-an-umbrella-FrVsyYZvfP8",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1782050419194-6c40b154d7d0",
+      "by": "Trista Le",
+      "source": "https://unsplash.com/photos/empty-cafe-tables-by-window-overlooking-a-sunny-street-uVOA8Gew0zw",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1481070414801-51fd732d7184",
+      "by": "Eaters Collective",
+      "source": "https://unsplash.com/photos/ham-sandwich-on-white-surface-Gg5-K-mJwuQ",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1563311977-d285756282dc",
+      "by": "Armin Lotfi",
+      "source": "https://unsplash.com/photos/1563311977-d285756282dc",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1515442261605-65987783cb6a",
+      "by": "John",
+      "source": "https://unsplash.com/photos/person-holding-white-cup-pouring-coffee-ydju9gb6fiI",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1503240778100-fd245e17a273",
+      "by": "Lex Sirikiat",
+      "source": "https://unsplash.com/photos/coffee-on-white-ceramic-mug-1tEkissU8dY",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1776548736734-0654a4d8b7ec",
+      "by": "Scott K",
+      "source": "https://unsplash.com/photos/fresh-espresso-pouring-from-a-coffee-machine-portafilter-YkS-mhaOjLI",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1497935586351-b67a49e012bf",
+      "by": "Nathan Dumlao",
+      "source": "https://unsplash.com/photos/1497935586351-b67a49e012bf",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1501721358449-1505ca840822",
+      "by": "Kaley  Dykstra",
+      "source": "https://unsplash.com/photos/baked-pastry-on-white-ceramic-saucer-E5Yb_0jua2U",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1667298216085-b0bf5a2e1944",
+      "by": "Sam Lashbrooke",
+      "source": "https://unsplash.com/photos/a-plate-of-cake-and-a-strawberry-spU87Y_ObL4",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1775582662806-2972d4878175",
+      "by": "Kamilla Isalieva",
+      "source": "https://unsplash.com/photos/tray-of-freshly-baked-cinnamon-buns-3IZq0613Llw",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1785288661906-9c71358c5785",
+      "by": "Alexas_Fotos",
+      "source": "https://unsplash.com/photos/1785288661906-9c71358c5785",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1739723745132-97df9db49db2",
+      "by": "Tasha Kostyuk",
+      "source": "https://unsplash.com/photos/a-group-of-people-sitting-at-a-table-in-a-restaurant-yGAXnEqpvVk",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1759050475187-674550fa911e",
+      "by": "Johan Mouchet",
+      "source": "https://unsplash.com/photos/people-enjoying-lunch-at-an-outdoor-cafe-under-umbrellas-MEZ0rALHk24",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1793090226471-b4014fca2e52",
+      "by": "Julie Le",
+      "source": "https://unsplash.com/photos/outdoor-cafe-deck-with-wooden-furniture-IB4TjEmirnc",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1521017432531-fbd92d768814",
+      "by": "Petr Sevcovic",
+      "source": "https://unsplash.com/photos/1521017432531-fbd92d768814",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1676300187140-00828e014d2a",
+      "by": "Orkun Orcan",
+      "source": "https://unsplash.com/photos/a-sandwich-with-meat-cheese-and-peppers-on-a-cutting-board-ROAHX0o6IuQ",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1653592656327-bed286768abc",
+      "by": "James Butterly",
+      "source": "https://unsplash.com/photos/a-close-up-of-a-pastry-in-a-container-pW7vRmZCG_U",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1658646479124-bc31e6849497",
+      "by": "Đồng Phục Hải Triều",
+      "source": "https://unsplash.com/photos/a-cup-of-coffee-and-a-teapot-on-a-table-ZJDgyKTsYoM",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1515041761709-f9fc96e04cd3",
+      "by": "Anna Pelzer",
+      "source": "https://unsplash.com/photos/two-sliced-breads-with-avocado-on-top-QcUJLRMDryQ",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1680137248903-7af5d51a3350",
+      "by": "Seiya Maeda",
+      "source": "https://unsplash.com/photos/a-wooden-bowl-filled-with-soup-next-to-chopsticks-Mk3NKQboQkA",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1558416165-5fb04b79b0e7",
+      "by": "Kevin Butz",
+      "source": "https://unsplash.com/photos/espresso-cups-on-espresso-maker-BBFRIGifYQ8",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1761783768352-e7f42bfa9988",
+      "by": "Steph Quernemoen",
+      "source": "https://unsplash.com/photos/a-white-cup-of-coffee-with-latte-art-IHR3-sOUcT0",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1742771737040-ec5f8fb9a9f0",
+      "by": "aw",
+      "source": "https://unsplash.com/photos/a-delicious-cinnamon-roll-on-a-white-plate-KCgVGobIjgc",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1710220988376-16dbd51fd1de",
+      "by": "Ngo Ngoc Khai Huyen",
+      "source": "https://unsplash.com/photos/croissants-with-almonds-on-top-of-them-on-a-tray-6TOCyFfDN9Q",
+      "licence": "Unsplash licence"
+    },
+    {
+      "src": "/tpl/cinematic/video/coffee-6769788.mp4",
+      "by": "K",
+      "source": "https://www.pexels.com/video/6769788/",
+      "licence": "Pexels licence"
+    },
+    {
+      "fact": "name, address, phone, hours, services",
+      "source": "OpenStreetMap node/1, read 2026-12-09"
+    }
+  ],
+  "labels": {
+    "book": "Book a table",
+    "booking": "a table",
+    "menu": "menu",
+    "menuTitle": "Menu",
+    "reserve": "Reservations",
+    "visit": "Come by"
+  },
+  "builtAt": "2026-12-09T13:45:53.932Z",
+  "aiCopy": {
+    "eyebrow": "Café on Brīvības iela",
+    "heroTitle": "Morning at Ābele",
+    "heroSub": "Fresh bakes and slow coffee, five minutes from the old town.",
+    "heroLate": "Come in, stay a while.",
+    "heroButton": "See the menu",
+    "marquee1": [
+      "Coffee",
+      "Pastries",
+      "Breakfast",
+      "Lunch"
+    ],
+    "marquee2": [
+      "Brīvības iela",
+      "Rīga",
+      "Open daily"
+    ],
+    "storyHead": "A neighbourhood room for coffee and something warm.",
+    "storyLead": "People come for breakfast and stay for a second cup. The counter fills up again at lunch.",
+    "typewriter": [
+      "Fresh every morning"
+    ],
+    "processEyebrow": "A visit",
+    "processHead": "How a visit goes",
+    "process": [
+      {
+        "title": "Order at the counter",
+        "text": "Order at the counter, the way most mornings go here."
+      },
+      {
+        "title": "Find a seat",
+        "text": "Find a seat, the way most mornings go here."
+      },
+      {
+        "title": "Coffee comes to you",
+        "text": "Coffee comes to you, the way most mornings go here."
+      },
+      {
+        "title": "Take a bun home",
+        "text": "Take a bun home, the way most mornings go here."
+      }
+    ],
+    "signaturesHead": "What people order",
+    "signatures": [
+      {
+        "title": "Cinnamon bun",
+        "text": "A plain line about cinnamon bun.",
+        "price": ""
+      },
+      {
+        "title": "Flat white",
+        "text": "A plain line about flat white.",
+        "price": ""
+      },
+      {
+        "title": "Avocado toast",
+        "text": "A plain line about avocado toast.",
+        "price": ""
+      },
+      {
+        "title": "Rye bread soup",
+        "text": "A plain line about rye bread soup.",
+        "price": ""
+      }
+    ],
+    "menuHead": "Menu",
+    "trailHead": "A closer look",
+    "reserveHead": "Book a table",
+    "reserveLead": "Tell us when you are coming.",
+    "visitHead": "Find us",
+    "sampleMenu": [
+      {
+        "category": "Coffee",
+        "items": [
+          {
+            "name": "Espresso",
+            "desc": "Short and strong",
+            "tags": []
+          },
+          {
+            "name": "Latte",
+            "desc": "Milky",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "category": "Bakery",
+        "items": [
+          {
+            "name": "Cinnamon bun",
+            "desc": "Warm",
+            "tags": []
+          },
+          {
+            "name": "Croissant",
+            "desc": "Butter",
+            "tags": []
+          }
+        ]
+      }
+    ],
+    "ownMenu": []
+  },
+  "aiName": "Kafejnīca Ābele"
+}
