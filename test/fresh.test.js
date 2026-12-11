@@ -1,5 +1,6 @@
 // Start fresh: businesses with an animated website stay with all of theirs; everything else goes.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'none';
 process.env.DATA_DIR = './out/test-fresh';

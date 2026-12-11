@@ -26,7 +26,8 @@ import { chat } from '../chat/assistant.js';
 import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
-import { checkCredentials, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionUser } from './auth.js';
+import { checkCredentials, clientAgencyView, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionRole, sessionUser } from './auth.js';
+import { checkGuest, createGuestLogin, demoForced, guestBlocked, guestInfo, heldEmails, isDemoMode, setDemoMode, setGuestLogin } from '../workflow/demo.js';
 import { ClientError, checkClient, clientAddPhoto, clientBookings, clientDecideBooking, clientSaveBookingSettings, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
@@ -81,12 +82,15 @@ export function createApp() {
   app.post('/api/login', (req, res) => {
     if (!loginAllowed(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes.' });
     const { username, password } = req.body || {};
-    if (!checkCredentials(String(username || ''), String(password || ''))) {
+    const u = String(username || ''), p = String(password || '');
+    // The Boss, or the guest login (only while it is on and demo mode is on).
+    const role = checkCredentials(u, p) ? 'boss' : checkGuest(u, p) ? 'guest' : null;
+    if (!role) {
       loginFailed(req.ip);
       return res.status(401).json({ error: 'Wrong username or password' });
     }
-    issueCookie(res, username, req.secure);
-    res.json({ ok: true });
+    issueCookie(res, u.trim(), req.secure, role);
+    res.json({ ok: true, role });
   });
   app.post('/api/logout', (req, res) => {
     clearCookie(res);
@@ -253,7 +257,8 @@ export function createApp() {
     if (!id) return res.status(401).json({ error: 'Please sign in.' });
     await fn(id, req, res);
   });
-  app.get('/api/client/project', asClient((id, req, res) => res.json(clientProject(id))));
+  // demoMode: nothing is sent; agencyView: the agency opened this page to see what the client sees.
+  app.get('/api/client/project', asClient((id, req, res) => res.json({ ...clientProject(id), demoMode: isDemoMode(), agencyView: clientAgencyView(req) })));
   app.post('/api/client/message', rateLimit('client-msg', 20, 600000));
   app.post('/api/client/message', asClient((id, req, res) => res.json(clientMessage(id, req.body || {}))));
   app.post('/api/client/approve', asClient((id, req, res) => res.json(clientApprove(id))));
@@ -292,6 +297,11 @@ export function createApp() {
   });
 
   app.use(['/app', '/files', '/api'], requireBoss);
+  // The guest login sees and tries everything, except the switches that matter and anything that deletes.
+  app.use('/api', (req, res, next) => {
+    if (sessionRole(req) === 'guest' && guestBlocked(req.method, req.baseUrl + req.path)) return res.status(403).json({ error: 'The guest login cannot do this. Only the owner of the agency can.' });
+    next();
+  });
   app.get('/app', (req, res) => res.sendFile(join(PUBLIC_DIR, 'app.html')));
   app.use('/files', (req, res, next) => {
     res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data:; script-src 'none'");
@@ -300,8 +310,32 @@ export function createApp() {
   app.use('/assets', express.static(PUBLIC_DIR));
   app.get('/vendor/chart.js', (req, res) => res.sendFile(resolve('node_modules/chart.js/dist/chart.umd.min.js')));
 
+  // Demo mode, the guest login, and the emails demo mode held back.
+  // Only the owner, typing their password again, can turn demo mode off and start the agency live.
+  app.post('/api/demo-mode', wrap((req, res) => {
+    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'Only the owner can change this.' });
+    const on = Boolean(req.body?.on);
+    if (!on && !checkCredentials(String(sessionUser(req) || ''), String(req.body?.password || ''))) return res.status(401).json({ error: 'That is not your password. The agency stays in demo mode.' });
+    try { res.json({ on: setDemoMode(on) }); } catch (err) { res.status(400).json({ error: err.message }); }
+  }));
+  app.get('/api/held-emails', wrap((req, res) => res.json(heldEmails())));
+  app.get('/api/guest-login', wrap((req, res) => res.json({ login: guestInfo() })));
+  app.post('/api/guest-login', wrap((req, res) => res.json(createGuestLogin())));
+  app.put('/api/guest-login', wrap((req, res) => { try { res.json(setGuestLogin(Boolean(req.body?.on))); } catch (err) { res.status(400).json({ error: err.message }); } }));
+  // "Open as the client": the agency sees this workspace exactly as its client does, without their password.
+  app.post('/api/workspaces/:id/view-as-client', wrap((req, res) => {
+    const id = Number(req.params.id);
+    if (!getWorkspace(id)) return res.status(404).json({ error: 'Workspace not found' });
+    let a = db.prepare('SELECT id, disabled FROM client_accounts WHERE workspace_id = ?').get(id);
+    // No login yet: a placeholder one, so the client page has someone to show (the real email comes when the Boss makes the login).
+    if (!a) { createClientLogin(id, `client-${id}@demo.invalid`); a = db.prepare('SELECT id, disabled FROM client_accounts WHERE workspace_id = ?').get(id); }
+    if (a.disabled) return res.status(400).json({ error: 'This client login is turned off. Turn it on first.' });
+    issueClientCookie(res, a.id, req.secure, true);
+    res.json({ ok: true, url: '/client' });
+  }));
   app.get('/api/system', wrap(async (req, res) => {
     res.json({
+      demoMode: isDemoMode(), demoForced: demoForced(), role: sessionRole(req), held: heldEmails(1000).length,
       ai: { available: aiAvailable(), model: MODEL, provider: PROVIDER, problem: aiProblem() },
       ledger: await ledgerStatus(),
       email: { configured: emailConfigured(), lastBriefDay: getSetting('last_brief_day') },

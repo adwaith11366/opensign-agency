@@ -1,4 +1,5 @@
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'groq';
 process.env.GROQ_API_KEY = 'test-only';

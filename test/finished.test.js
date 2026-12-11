@@ -1,5 +1,6 @@
 // The "your website is finished" email: written when the Boss publishes, waits in Approvals, goes out only when sent.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'none';
 process.env.DATA_DIR = './out/test-finished';

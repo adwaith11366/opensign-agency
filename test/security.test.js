@@ -1,5 +1,6 @@
 // What a stranger on the public URL can and can't do. In-memory database, no network.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'none';
 process.env.DATA_DIR = './out/test-security';

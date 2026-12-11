@@ -1,5 +1,6 @@
 // The client's live studio: a welcome, their website in the page, and changes Arturs makes while they watch.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'none';
 process.env.DATA_DIR = './out/test-studio';

@@ -1,5 +1,6 @@
 // Photos by subject: each dish and service gets a photo of itself, and each kind of place shows what it sells.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.DATA_DIR = './out/test-photos';
 

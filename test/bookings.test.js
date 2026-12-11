@@ -1,5 +1,6 @@
 // Bookings: a guest books, the restaurant is emailed to confirm or decline, the guest is emailed, old ones go.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'none';
 process.env.DATA_DIR = './out/test-bookings';

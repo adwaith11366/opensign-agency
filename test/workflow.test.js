@@ -1,5 +1,6 @@
 // Workflow tests on an in-memory database. No network, no AI model, no Google.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'none';
 process.env.DATA_DIR = './out/test-data';

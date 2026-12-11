@@ -1,5 +1,6 @@
 // Boss-only login: one username and password from .env, a signed session cookie.
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { guestAllowed } from '../workflow/demo.js';
 
 const COOKIE = 'os_session';
 const MAX_AGE_S = 7 * 24 * 3600;
@@ -18,18 +19,25 @@ function safeEqual(a, b) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+/**
+ * The owner signs in with their own email (BOSS_EMAIL) once it is set; until then with BOSS_USERNAME.
+ * Only the owner can turn demo mode off and start the agency live.
+ */
 export function checkCredentials(username, password) {
-  const u = process.env.BOSS_USERNAME;
+  const email = String(process.env.BOSS_EMAIL || '').trim().toLowerCase();
+  const u = email || process.env.BOSS_USERNAME;
   const p = process.env.BOSS_PASSWORD;
-  if (!u || !p) throw new Error('BOSS_USERNAME and BOSS_PASSWORD must be set in .env.');
+  if (!u || !p) throw new Error('BOSS_EMAIL (or BOSS_USERNAME) and BOSS_PASSWORD must be set in .env.');
+  if (email) username = String(username || '').trim().toLowerCase();
   // Evaluate both so timing doesn't reveal which one was wrong.
   const okU = safeEqual(username, u);
   const okP = safeEqual(password, p);
   return okU && okP;
 }
 
-export function issueCookie(res, username, https = false) {
-  const payload = Buffer.from(JSON.stringify({ u: username, exp: Date.now() + MAX_AGE_S * 1000 })).toString('base64url');
+/** role: 'boss', or 'guest' for the guest login (which works only while demo mode is on). */
+export function issueCookie(res, username, https = false, role = 'boss') {
+  const payload = Buffer.from(JSON.stringify({ u: username, r: role, exp: Date.now() + MAX_AGE_S * 1000 })).toString('base64url');
   const token = `${payload}.${sign(payload)}`;
   const secure = https ? '; Secure' : '';
   res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${MAX_AGE_S}${secure}`);
@@ -40,6 +48,15 @@ export function clearCookie(res) {
 }
 
 export function sessionUser(req) {
+  return session(req)?.u ?? null;
+}
+
+/** 'boss', 'guest' or null. */
+export function sessionRole(req) {
+  return session(req)?.r ?? null;
+}
+
+function session(req) {
   const raw = (req.headers.cookie || '')
     .split(';')
     .map((c) => c.trim())
@@ -49,7 +66,11 @@ export function sessionUser(req) {
   if (!payload || !sig || !safeEqual(sig, sign(payload))) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    return data.exp > Date.now() ? data.u : null;
+    if (!(data.exp > Date.now())) return null;
+    const r = data.r === 'guest' ? 'guest' : 'boss';
+    // A guest session ends as soon as the guest login or demo mode is turned off.
+    if (r === 'guest' && !guestAllowed()) return null;
+    return { u: data.u, r };
   } catch {
     return null;
   }
@@ -60,13 +81,21 @@ const CLIENT_COOKIE = 'os_client';
 const CLIENT_MAX_AGE_S = 3 * 24 * 3600;
 const signClient = (payload) => sign(`client:${payload}`);
 
-export function issueClientCookie(res, accountId, https = false) {
-  const payload = Buffer.from(JSON.stringify({ c: accountId, exp: Date.now() + CLIENT_MAX_AGE_S * 1000 })).toString('base64url');
+/** agency: opened from the agency's workspace page ("Open as the client"), not by the client's own sign-in. */
+export function issueClientCookie(res, accountId, https = false, agency = false) {
+  const payload = Buffer.from(JSON.stringify({ c: accountId, ...(agency ? { a: 1 } : {}), exp: Date.now() + CLIENT_MAX_AGE_S * 1000 })).toString('base64url');
   res.setHeader('Set-Cookie', `${CLIENT_COOKIE}=${payload}.${signClient(payload)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${CLIENT_MAX_AGE_S}${https ? '; Secure' : ''}`);
 }
 
 export function clearClientCookie(res) {
   res.setHeader('Set-Cookie', `${CLIENT_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+}
+
+/** True when the client page was opened by the agency ("Open as the client"). */
+export function clientAgencyView(req) {
+  const raw = (req.headers.cookie || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(`${CLIENT_COOKIE}=`));
+  if (!raw || !clientSession(req)) return false;
+  try { return JSON.parse(Buffer.from(raw.slice(CLIENT_COOKIE.length + 1).split('.')[0], 'base64url').toString()).a === 1; } catch { return false; }
 }
 
 /** The signed-in client's account id, or null. */

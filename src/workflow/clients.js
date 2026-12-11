@@ -328,7 +328,7 @@ export async function emailClientLogin(workspaceId, creds) {
   const { subject, text } = loginEmailText(w.lead.name, creds);
   let r;
   try { r = await sendDirect({ to: creds.email, subject, text }); } catch (e) { throw new ClientError(e.message); }
-  say(workspaceId, 'Mara', r.test ? `Emailed the client login, in test mode: it went to your inbox, not to ${creds.email}.` : `Emailed the client login to ${r.to}.`);
+  say(workspaceId, 'Mara', r.held ? `Demo mode: the login email to ${creds.email} was held, not sent.` : r.test ? `Emailed the client login, in test mode: it went to your inbox, not to ${creds.email}.` : `Emailed the client login to ${r.to}.`);
   return r;
 }
 

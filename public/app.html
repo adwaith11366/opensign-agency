@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" href="/assets/icon.png">
 <link rel="stylesheet" href="/assets/styles.css">
 <script src="/vendor/chart.js"></script>
+<style>#mode-bar{margin:0 0 14px;padding:10px 14px;border-radius:10px;font-size:14px;background:#fff2d6;color:#5b4300;border:1px solid #f1d58a}#mode-bar.live{background:#dff3e8;color:#1d6b43;border-color:#b6e2c8}#mode-bar b{font-weight:700}</style>
 </head>
 <body>
 <div class="shell">
@@ -32,7 +33,7 @@
     </nav>
     <div class="side-foot" id="sys"></div>
   </aside>
-  <main class="main" id="view"></main>
+  <main class="main"><div id="mode-bar" hidden></div><div id="view"></div></main>
 </div>
 <div id="modal-root"></div>
 <script src="/assets/agency.js"></script>

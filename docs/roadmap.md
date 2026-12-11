@@ -1,6 +1,6 @@
 # OpenSign AI: plan and progress
 
-Last updated 9 December 2026. This file is where the plan lives between work sessions: what is built, what was
+Last updated 11 December 2026. This file is where the plan lives between work sessions: what is built, what was
 decided, what is next, and what the Boss still has to decide or set up.
 
 ## How we work
@@ -20,11 +20,14 @@ decided, what is next, and what the Boss still has to decide or set up.
 - The Google Sheet's Company mail tab keeps the full email text (the Boss wants it). Keep the Sheet shared
   with nobody but the Boss (and the agency's service account).
 - The client profile has no VAT number.
+- Demo mode stays on until all the work is finished. Only the owner (signing in with their own email, BOSS_EMAIL)
+  can start the agency live, typing their password again. The professor uses the guest login.
 
 ## Built (newest first, all on main)
 
 | Commit | What |
 | --- | --- |
+| (this one) | Demo mode (nothing is sent; emails held and listed), guest login for the professor, owner email login, "Open as the client" |
 | 875ac2c | Bookings: checks, restaurant Confirm/Decline by email, guest emails, client Bookings tab and settings, Boss Bookings page, GDPR deletion, Brevo email service |
 | f5b005c | "Your website is finished" email on Publish, waiting in Approvals |
 | eb7ca7f | Privacy: photos at long random addresses; numbered addresses only for the Boss |
@@ -83,6 +86,10 @@ Check Render's limit on custom domains per plan.
 8. How long bookings are kept by default (now 180 days; each restaurant can change it).
 
 ## Only the Boss can do
+
+0. For the professor: on Render add BOSS_EMAIL (your own email) and deploy; sign in with that email; in Settings
+   create the guest login and send its address, username and password to the professor. Demo mode is on by
+   default, so nothing is sent while he tries the agency.
 
 1. Render: move to a paid, always-on plan; create an API key (for domains).
 2. Brevo: an account at brevo.com, a verified sender address; add BREVO_API_KEY and MAIL_FROM_EMAIL on Render
