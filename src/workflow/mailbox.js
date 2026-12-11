@@ -3,6 +3,7 @@ import { db, nowIso, tx } from '../db/index.js';
 import { callMailScript, mailScriptConfigured, sendMail } from '../bridges/email.js';
 import { getLead, getOutput, setOutputStatus, updateLead } from '../db/records.js';
 import { createTask } from './tasks.js';
+import { isDemoMode, logHeld } from './demo.js';
 import { dropDemos } from './websites.js';
 
 export class MailError extends Error {}
@@ -60,6 +61,12 @@ export async function sendOutput(id) {
     if (db.prepare("SELECT 1 FROM sent_messages s JOIN outputs o2 ON o2.id = s.output_id WHERE s.lead_id = ? AND o2.kind = 'outreach' AND s.test = 0 LIMIT 1").get(lead.id)) throw new MailError('This business already got a first message.');
   }
   const last = db.prepare('SELECT thread_id FROM sent_messages WHERE lead_id = ? AND test = 0 ORDER BY id DESC LIMIT 1').get(lead.id);
+  // Demo mode: held like a test send (it stays approved, ready to send for real later); nothing reaches the business.
+  if (isDemoMode()) {
+    logHeld({ kind: o.kind, to, subject, ref: String(id) });
+    db.prepare('INSERT INTO sent_messages(output_id, lead_id, to_addr, thread_id, message_id, test, sent_at) VALUES(?,?,?,?,?,1,?) ON CONFLICT(output_id) DO UPDATE SET to_addr = excluded.to_addr, test = 1, sent_at = excluded.sent_at').run(id, lead.id, to, null, null, nowIso());
+    return { to, test: true, held: true };
+  }
   const r = await callMailScript('send', { key: id, to, subject, text, threadId: o.kind === 'reply' ? last?.thread_id : undefined });
   tx(() => {
     db.prepare('INSERT INTO sent_messages(output_id, lead_id, to_addr, thread_id, message_id, test, sent_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(output_id) DO UPDATE SET to_addr = excluded.to_addr, thread_id = excluded.thread_id, message_id = excluded.message_id, test = excluded.test, sent_at = excluded.sent_at').run(id, lead.id, r.to, r.threadId, r.messageId, r.test ? 1 : 0, nowIso());
@@ -77,6 +84,7 @@ export async function sendOutput(id) {
  */
 export async function sendDirect({ to, subject, text }) {
   if (!ADDRESS.test(String(to || ''))) throw new MailError('That email address does not look right.');
+  if (isDemoMode()) { logHeld({ kind: 'client-login', to, subject }); return { to, test: true, held: true }; }
   if (mailScriptConfigured()) {
     // The script never sends one key twice; each login email gets its own.
     // direct: the script sends it to this address even in its test mode (the Boss asked for this email).

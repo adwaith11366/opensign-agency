@@ -1,5 +1,6 @@
 // Client logins see their own project only; demo pages carry the agency's watermark and guards.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'none';
 process.env.DATA_DIR = './out/test-clients';

@@ -149,6 +149,8 @@ function draw(p) {
   const need = asking ? (p.studio.missing || []) : [];
   view.className = '';
   view.innerHTML = `
+    ${p.agencyView ? '<div class="notice" style="margin:0 0 10px;background:#eef3f8;border-color:#cfe0ee;color:#1c2430"><b>You are seeing this page as the client sees it,</b> opened from the agency\'s workspace.</div>' : ''}
+    ${p.demoMode ? '<div class="notice" style="margin:0 0 10px"><b>Demo mode:</b> everything works, but no emails are sent to anyone.</div>' : ''}
     <div class="panel"><h2>${esc(p.business)}</h2>
       <div class="muted">We are making: ${esc(p.making.join(', ') || 'your website')}</div>
       <div class="steps">${p.stages.map((s, i) => `<span class="${i < step ? 'done' : i === step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('')}</div>

@@ -1,5 +1,6 @@
 // One search -> email, message and demo website per business; the Boss's edits; mail list, sheet rows and brief.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'groq';
 process.env.GROQ_API_KEY = 'test-only';

@@ -1,5 +1,6 @@
 // The client's "My business" dashboard: their name and words, menu and photos go straight onto their pages.
 process.env.DATABASE_PATH = ':memory:';
+process.env.DEMO_MODE = 'off';
 process.env.LEDGER_SYNC = 'off';
 process.env.AI_PROVIDER = 'none';
 process.env.DATA_DIR = './out/test-content';

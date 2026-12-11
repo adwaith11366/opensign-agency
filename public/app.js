@@ -85,6 +85,21 @@
     return s;
   }
 
+  // The bar at the top of every page: demo mode (nothing is sent) or live, and whether this is the guest login.
+  let sysInfo = null;
+  async function drawModeBar() {
+    sysInfo = await api('/api/system').catch(() => sysInfo);
+    const bar = document.getElementById('mode-bar');
+    if (!bar || !sysInfo) return;
+    bar.hidden = false;
+    bar.className = sysInfo.demoMode ? '' : 'live';
+    bar.innerHTML = sysInfo.demoMode
+      ? `<b>Demo mode:</b> the agency works fully, but nothing is sent to businesses or guests. ${sysInfo.held ? `${sysInfo.held} email(s) held so far.` : ''}${sysInfo.role === 'guest' ? ' You are signed in with the guest login.' : ' <a href="#settings">Settings</a>'}`
+      : '<b>Live:</b> approved emails, client logins and booking emails go out for real.';
+  }
+  drawModeBar();
+  setInterval(drawModeBar, 60000);
+
   async function loadCounts() {
     const [tasks, drafts] = await Promise.all([api('/api/tasks?limit=1'), api('/api/outputs?status=draft')]);
     const active = tasks.counts['In Progress'] + tasks.counts.Queued;
@@ -582,7 +597,7 @@
         s.disabled = true;
         try {
           const r = await api(`/api/outputs/${id}/send`, { method: 'POST' });
-          toast(r.test ? 'Test sent to your inbox' : `Sent to ${r.to}`);
+          toast(r.held ? `Held: demo mode is on, nothing went to ${r.to}` : r.test ? 'Test sent to your inbox' : `Sent to ${r.to}`);
           viewApprovals(params);
         } catch (err) { toast(err.message); s.disabled = false; }
       };
@@ -613,6 +628,10 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/api/brief/preview" target="_blank">Preview today's brief</a><button class="btn primary" id="send">Send brief now</button></div>
         </div>
       </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="panel" id="demo-panel"><h2>Demo mode</h2><div class="muted small">Loading…</div></div>
+        <div class="panel" id="guest-panel"><h2>Guest login</h2><div class="muted small">Loading…</div></div>
+      </div>
       <div class="panel" style="margin-top:14px"><h2>Start fresh</h2>
         <p class="small muted">Clears old work: every task, project and old email, and every business you do not keep, with its drafts, photos, bookings and orders. Businesses with an animated website are kept, with everything of theirs. You see the full list before anything is deleted.</p>
         <button class="btn" id="fresh-open">Review what would be deleted</button>
@@ -629,7 +648,47 @@
     document.getElementById('send').onclick = async () => {
       const r = await api('/api/brief/send', { method: 'POST' });
       toast(r.sent ? `Sent: ${r.subject}` : `Not sent: ${r.error}`);
-    };    document.getElementById('fresh-open').onclick = async () => {
+    };    // Demo mode: only the owner can go live, typing their password again.
+    const drawDemo = async () => {
+      const sys = await api('/api/system');
+      const held = sys.demoMode ? await api('/api/held-emails') : [];
+      const owner = sys.role === 'boss';
+      const el = document.getElementById('demo-panel');
+      el.innerHTML = `<h2>Demo mode</h2>
+        ${sys.demoMode
+          ? `<p><b>On.</b> Everything works, but nothing is sent to businesses or guests: approved emails, client logins and booking emails are held and listed below. Your daily brief still comes to you.</p>
+             ${owner ? (sys.demoForced ? '<p class="small muted">Kept on by DEMO_MODE=on on the server.</p>' : '<button class="btn primary" id="go-live">Start the agency live</button>') : '<p class="small muted">Only the owner can switch the agency to live.</p>'}
+             <h3 style="margin:14px 0 6px">Held emails (${held.length})</h3>
+             <div style="max-height:240px;overflow:auto">${held.slice(0, 50).map((h) => `<div class="small" style="padding:5px 0;border-bottom:1px solid var(--line, #eef1f5)"><b>${esc(h.subject)}</b><div class="muted">to ${esc(h.to_addr)} · ${fmt(h.created_at)}</div></div>`).join('') || '<p class="muted small">None yet.</p>'}</div>`
+          : `<p><b>Live.</b> Approved emails, client logins and booking emails go out for real.</p>${owner ? '<button class="btn" id="go-demo">Back to demo mode</button>' : ''}`}`;
+      const live = document.getElementById('go-live');
+      if (live) live.onclick = async () => {
+        const pw = prompt('Start the agency live? From now on approved emails, client logins and booking emails go out for real.\n\nType your password to confirm.');
+        if (!pw) return;
+        try { await api('/api/demo-mode', { method: 'POST', body: { on: false, password: pw } }); toast('The agency is live'); drawDemo(); drawModeBar(); } catch (err) { toast(err.message); }
+      };
+      const back = document.getElementById('go-demo');
+      if (back) back.onclick = async () => { try { await api('/api/demo-mode', { method: 'POST', body: { on: true } }); toast('Back in demo mode'); drawDemo(); drawModeBar(); } catch (err) { toast(err.message); } };
+      // The guest login (for a professor or a visitor): owner only.
+      const g = document.getElementById('guest-panel');
+      if (!owner) { g.innerHTML = '<h2>Guest login</h2><p class="small muted">You are signed in with the guest login. It works while demo mode is on, and cannot change logins, demo mode, or delete anything.</p>'; return; }
+      const drawGuest = async (fresh = null) => {
+        const info = (await api('/api/guest-login')).login;
+        const addr = `${location.origin}/login`;
+        g.innerHTML = `<h2>Guest login</h2><p class="small muted">For a professor or a visitor: they see and try the whole agency while demo mode is on, but cannot go live, change logins, reset or delete anything.</p>
+          ${fresh ? `<div class="notice">The password is shown only now.<br>Address: <b>${esc(addr)}</b><br>Username: <b>${esc(fresh.username)}</b><br>Password: <b>${esc(fresh.password)}</b><br><button class="btn small" id="g-copy" style="margin-top:6px">Copy all three</button></div>` : ''}
+          ${info ? `<p class="small">Username <b>${esc(info.username)}</b> · ${info.on ? 'on' : '<b>turned off</b>'} · ${info.last_login ? `last signed in ${fmt(info.last_login)}` : 'not signed in yet'}</p>` : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn${info ? '' : ' primary'}" id="g-make">${info ? 'New password' : 'Create guest login'}</button>${info ? `<button class="btn" id="g-toggle">${info.on ? 'Turn off' : 'Turn on'}</button>` : ''}</div>`;
+        document.getElementById('g-make').onclick = async () => { if (info && !confirm('Make a new password? The old one stops working.')) return; drawGuest(await api('/api/guest-login', { method: 'POST' })); };
+        const t = document.getElementById('g-toggle');
+        if (t) t.onclick = async () => { await api('/api/guest-login', { method: 'PUT', body: { on: !info.on } }); drawGuest(); };
+        const cp = document.getElementById('g-copy');
+        if (cp) cp.onclick = async () => { await navigator.clipboard.writeText(`OpenSign AI (demo)\n${addr}\nUsername: ${fresh.username}\nPassword: ${fresh.password}`).catch(() => {}); toast('Copied'); };
+      };
+      drawGuest();
+    };
+    drawDemo();
+    document.getElementById('fresh-open').onclick = async () => {
       const box = document.getElementById('fresh');
       const f = await api('/api/fresh');
       const kept = () => [...box.querySelectorAll('[data-keep]:checked')].map((c) => Number(c.dataset.keep));
