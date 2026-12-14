@@ -27,19 +27,19 @@ decided, what is next, and what the Boss still has to decide or set up.
 
 | Commit | What |
 | --- | --- |
-| (this one) | Demo mode (nothing is sent; emails held and listed), guest login for the professor, owner email login, "Open as the client" |
-| 875ac2c | Bookings: checks, restaurant Confirm/Decline by email, guest emails, client Bookings tab and settings, Boss Bookings page, GDPR deletion, Brevo email service |
-| f5b005c | "Your website is finished" email on Publish, waiting in Approvals |
-| eb7ca7f | Privacy: photos at long random addresses; numbered addresses only for the Boss |
-| 0647426, a1dfe13 | Client profile (no VAT) |
-| e7013f7 | Reset a workspace after testing |
-| e7c011d | Arturs asks before improvising; upload missing photos in the chat; logos on sites |
-| 97906b4 | Client "My business" dashboard: name and words, menu, photos, contact details |
-| 81fe6ac | Fix of the client's website preview on Render |
-| abc00bc | Live studio: the client's site in their page, a welcome, live changes by Arturs |
-| b777df1, 0a9c0a3 | Client login emailed straight away |
-| c8500b7 | Start fresh: clear old work, keep businesses with animated websites |
-| c6b6816 | Email logins, removable details, corner watermark, phone menu |
+| aefae3e | Demo mode (nothing is sent; emails held and listed), guest login for the professor, owner email login, "Open as the client" |
+| 348ec5c | Bookings: checks, restaurant Confirm/Decline by email, guest emails, client Bookings tab and settings, Boss Bookings page, GDPR deletion, Brevo email service |
+| 39bd9be | "Your website is finished" email on Publish, waiting in Approvals |
+| 9423bda | Privacy: photos at long random addresses; numbered addresses only for the Boss |
+| db8227f, ed0361d | Client profile (no VAT) |
+| 3fd7c25 | Reset a workspace after testing |
+| ac71b6c | Arturs asks before improvising; upload missing photos in the chat; logos on sites |
+| 152ad22 | Client "My business" dashboard: name and words, menu, photos, contact details |
+| f7adccd | Fix of the client's website preview on Render |
+| 4a82131 | Live studio: the client's site in their page, a welcome, live changes by Arturs |
+| 161026f, 5e61796 | Client login emailed straight away |
+| 9d4733a | Start fresh: clear old work, keep businesses with animated websites |
+| dca95db | Email logins, removable details, corner watermark, phone menu |
 
 ## Next: custom domains (planned, not started; wait for "start")
 
