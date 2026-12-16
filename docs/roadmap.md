@@ -56,7 +56,7 @@ Open, in no particular order; each is talked through before it is built:
 2. Payments for real: connect Stripe or Wise to the plans (the Boss decides which).
 3. Custom domains (plan below).
 4. Terms of Service, Data Processing Agreement and privacy notices: a first draft was written in the chat on
-   16 December 2026 and parked "for the end"; the open points were the agency's legal entity details, cold
+   16 December 2026 and parked "for the end" (saved in docs/legal-draft.md); the open points were the agency's legal entity details, cold
    emails to businesses under Latvian law, the liability limits, and Groq (a US AI provider).
 
 ## Next: custom domains (planned, not started; wait for "start")
