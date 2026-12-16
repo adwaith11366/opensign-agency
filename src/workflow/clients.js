@@ -16,6 +16,7 @@ import { sendDirect } from './mailbox.js';
 import { StudioError, liveState, requestChange, welcome } from './studio.js';
 import { ContentError, addClientPhoto, contentOf, refresh as refreshPages, removeClientPhoto, saveMenu, saveTexts } from './clientcontent.js';
 import { BookingError, bookingsForWorkspace, decideBooking, workspaceBooking } from './bookings.js';
+import { PlanError, answerQuote, choosePlan, plansOf, requestQuote } from './plans.js';
 
 export class ClientError extends Error {}
 
@@ -402,3 +403,14 @@ export function changeClientPassword(accountId, current, next) {
   say(me.workspaceId, 'Client', 'Changed their password.');
   return { ok: true };
 }
+
+// ---------- plans and payment ----------
+function myPlans(accountId, fn) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  try { return fn(me.workspaceId); } catch (e) { if (e instanceof PlanError) throw new ClientError(e.message); throw e; }
+}
+export const clientPlans = (accountId) => myPlans(accountId, (id) => plansOf(id));
+export const clientChoosePlan = (accountId, planId) => myPlans(accountId, (id) => choosePlan(id, planId));
+export const clientRequestQuote = (accountId, body) => myPlans(accountId, (id) => requestQuote(id, body));
+export const clientAnswerQuote = (accountId, quoteId, accept) => myPlans(accountId, (id) => answerQuote(id, quoteId, accept));

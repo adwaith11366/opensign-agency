@@ -5,6 +5,7 @@ import { demoGuard, withoutOldGuard } from '../employees/watermark.js';
 import { FreshError, freshPreview, rewriteLedger, startFresh } from '../workflow/fresh.js';
 import { ResetError, resetPreview, resetWorkspace } from '../workflow/reset.js';
 import { draftFinishedMessage } from '../workflow/finished.js';
+import { PlanError, plansOf, setPlan, writeQuote } from '../workflow/plans.js';
 import { BookingError, bookingById, bookingForGuest, bookingForRestaurant, createBooking, decideBooking, guestCancel, listAllBookings, niceDate, siteFor, slotsFor, today as bookingsToday } from '../workflow/bookings.js';
 import { join, resolve } from 'node:path';
 import { EMPLOYEES, findEmployee } from '../config/employees.js';
@@ -28,7 +29,7 @@ import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clientAgencyView, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionRole, sessionUser } from './auth.js';
 import { checkGuest, createGuestLogin, demoForced, guestBlocked, guestInfo, heldEmails, isDemoMode, setDemoMode, setGuestLogin } from '../workflow/demo.js';
-import { ClientError, changeClientPassword, checkClient, clientAddPhoto, clientBookings, clientDecideBooking, clientSaveBookingSettings, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
+import { ClientError, changeClientPassword, checkClient, clientAnswerQuote, clientChoosePlan, clientPlans, clientRequestQuote, clientAddPhoto, clientBookings, clientDecideBooking, clientSaveBookingSettings, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -270,6 +271,13 @@ export function createApp() {
   app.post('/api/client/bookings/:bid', rateLimit('client-bookings', 60, 600000));
   app.post('/api/client/bookings/:bid', asClient(async (id, req, res) => res.json(await clientDecideBooking(id, req.params.bid, String(req.body?.action || ''), req.body?.note))));
   app.post('/api/client/booking-settings', asClient((id, req, res) => res.json(clientSaveBookingSettings(id, req.body || {}))));
+  // Plans and payment (no money moves yet: the team confirms the plan and writes quotes).
+  app.get('/api/client/plans', asClient((id, req, res) => res.json(clientPlans(id))));
+  app.post('/api/client/plans', rateLimit('client-plans', 20, 600000));
+  app.post('/api/client/plans', asClient((id, req, res) => res.json(clientChoosePlan(id, String(req.body?.plan || '')))));
+  app.post('/api/client/quotes', rateLimit('client-quotes', 10, 600000));
+  app.post('/api/client/quotes', asClient((id, req, res) => res.json(clientRequestQuote(id, req.body || {}))));
+  app.post('/api/client/quotes/:qid', asClient((id, req, res) => res.json(clientAnswerQuote(id, req.params.qid, req.body?.accept === true))));
   app.post('/api/client/password', rateLimit('client-password', 8, 600000));
   app.post('/api/client/password', asClient((id, req, res) => res.json(changeClientPassword(id, req.body?.current, req.body?.next))));
   app.get('/api/client/profile', asClient((id, req, res) => res.json(clientProfile(id))));
@@ -500,6 +508,9 @@ export function createApp() {
   // Reset a workspace after a test: see what goes, then clear it (only with the word RESET).
   app.get('/api/workspaces/:id/reset', wrap((req, res) => { try { res.json(resetPreview(Number(req.params.id))); } catch (err) { if (err instanceof ResetError) return res.status(400).json({ error: err.message }); throw err; } }));
   app.post('/api/workspaces/:id/reset', wrap((req, res) => { try { res.json(resetWorkspace(Number(req.params.id), { confirm: String(req.body?.confirm || '') })); } catch (err) { if (err instanceof ResetError) return res.status(400).json({ error: err.message }); throw err; } }));
+  app.get('/api/workspaces/:id/plans', wrap((req, res) => res.json(plansOf(Number(req.params.id)))));
+  app.put('/api/workspaces/:id/plan', wrap((req, res) => { try { res.json(setPlan(Number(req.params.id), req.body || {})); } catch (err) { if (err instanceof PlanError) return res.status(400).json({ error: err.message }); throw err; } }));
+  app.post('/api/workspaces/:id/quotes/:qid', wrap((req, res) => { try { res.json(writeQuote(Number(req.params.id), req.params.qid, req.body || {})); } catch (err) { if (err instanceof PlanError) return res.status(400).json({ error: err.message }); throw err; } }));
   app.get('/api/workspaces/:id/client-login', wrap((req, res) => res.json({ login: clientLoginInfo(Number(req.params.id)), suggestedEmail: suggestedLoginEmail(Number(req.params.id)) })));
   // Makes the login (or a new password) and, unless told not to, emails it to the client straight away.
   app.post('/api/workspaces/:id/client-login', wrap(async (req, res) => {

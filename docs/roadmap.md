@@ -1,6 +1,6 @@
 # OpenSign AI: plan and progress
 
-Last updated 11 December 2026. This file is where the plan lives between work sessions: what is built, what was
+Last updated 16 December 2026. This file is where the plan lives between work sessions: what is built, what was
 decided, what is next, and what the Boss still has to decide or set up.
 
 ## How we work
@@ -27,6 +27,10 @@ decided, what is next, and what the Boss still has to decide or set up.
 
 | Commit | What |
 | --- | --- |
+| (latest) | Plans and payment, a first version without a payment provider: Starter €10.99, Pro €24.99, Business €59.99 a month and a one-time project by quote; the Boss confirms plans and writes quotes |
+| 03e55ff | Clients change their own password |
+| fd4ea08 | Motion styles: every website moves in its own way |
+| 5b8d131 | Photo check: every favourite card and menu item shows what it is called |
 | aefae3e | Demo mode (nothing is sent; emails held and listed), guest login for the professor, owner email login, "Open as the client" |
 | 348ec5c | Bookings: checks, restaurant Confirm/Decline by email, guest emails, client Bookings tab and settings, Boss Bookings page, GDPR deletion, Brevo email service |
 | 39bd9be | "Your website is finished" email on Publish, waiting in Approvals |
@@ -72,6 +76,12 @@ Check Render's limit on custom domains per plan.
    encrypted database backups, Oskars checks domains and certificates.
 4. GDPR tools: a privacy notice on each client site from their profile; "export or delete one guest's data" in
    the Boss screen.
+
+## Plans (decided 16 December 2026)
+
+- Starter €10.99, Pro €24.99, Business €59.99 a month; a one-time project priced by quote.
+- A custom domain is in no plan: the client buys their own, or the agency buys it with the client's money.
+- For now no money moves: the Boss marks a plan active once paid. Stripe or Wise are added later.
 
 ## Decisions the Boss still has to make
 

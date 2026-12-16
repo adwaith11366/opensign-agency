@@ -269,3 +269,34 @@ test('the client changes their own password; the old one stops working', async (
   assert.equal((await login(email, 'Riga-terrace-77')).status, 200);
   assert.ok(!JSON.stringify(db.prepare('SELECT * FROM client_accounts WHERE email = ?').get(email)).includes('Riga-terrace-77'), 'kept only as a hash');
 });
+
+test('plans and payment: the client chooses a plan and asks for a quote; the Boss confirms and quotes', async () => {
+  const { email, password } = cl.createClientLogin(wb.id, 'plans-owner@other.lv');
+  const { cookie } = await login(email, password);
+  const c = (path, body) => fetch(base + path, body ? { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { cookie } }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  const plans = (await c('/api/client/plans')).body;
+  assert.deepEqual(Object.values(plans.plans).map((p) => [p.name, p.price]), [['Starter', 10.99], ['Pro', 24.99], ['Business', 59.99]]);
+  assert.equal(plans.current, null);
+  assert.equal((await c('/api/client/plans', { plan: 'gold' })).status, 400);
+  const chosen = (await c('/api/client/plans', { plan: 'pro' })).body;
+  assert.deepEqual([chosen.current.id, chosen.current.status], ['pro', 'requested']);
+  assert.equal((await c('/api/client/quotes', { needs: 'short' })).status, 400);
+  const asked = (await c('/api/client/quotes', { needs: 'An online shop for our cakes, with delivery in Riga', budget: '800 €', deadline: 'March' })).body;
+  const q = asked.quotes[0];
+  assert.equal(q.status, 'requested');
+  assert.equal((await c(`/api/client/quotes/${q.id}`, { accept: true })).status, 400, 'nothing to accept before the quote is written');
+  // The Boss.
+  const boss = (await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'boss', password: 'test-only-password' }) })).headers.get('set-cookie').split(';')[0];
+  const b = (method, path, body) => fetch(base + path, { method, headers: { cookie: boss, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  assert.equal((await b('POST', `/api/workspaces/${wb.id}/quotes/${q.id}`, { price: 'abc', description: 'Shop and delivery' })).status, 400);
+  assert.equal((await b('POST', `/api/workspaces/${wb.id}/quotes/${q.id}`, { price: '750,50', description: 'Online shop with 30 products and delivery booking' })).body.quotes[0].price, 750.5);
+  assert.equal((await b('PUT', `/api/workspaces/${wb.id}/plan`, { status: 'active' })).body.current.status, 'active');
+  // The client sees both, and accepts the quote.
+  const after = (await c(`/api/client/quotes/${q.id}`, { accept: true })).body;
+  assert.equal(after.quotes[0].status, 'accepted');
+  assert.deepEqual([after.current.id, after.current.status], ['pro', 'active']);
+  const msgs = ws.getWorkspace(wb.id).messages.map((m) => m.text);
+  assert.ok(msgs.some((t) => /Chose the Pro plan \(€24\.99 a month\)/.test(t)));
+  assert.ok(msgs.some((t) => /Your quote is ready: €750\.50/.test(t)));
+  assert.ok(msgs.some((t) => /Accepted the quote of €750\.50/.test(t)));
+});

@@ -372,6 +372,7 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
             </div>
 
             <div class="panel"><h3>Client login</h3><div id="ws-client" class="small muted">Loading…</div></div>
+            <div class="panel"><h3>Plan and payment</h3><div id="ws-plan" class="small muted">Loading…</div></div>
           </div>
         </div>`;
       wireTasks();
@@ -438,6 +439,27 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
         c('copy', async () => { await navigator.clipboard.writeText(`Your project at OpenSign AI\n${portal}\nEmail: ${fresh.email}\nPassword: ${fresh.password}`).catch(() => {}); toast('Copied'); });
       };
       clientBox();
+      // The client's plan and quotes: confirm a plan (active once paid), and write quotes for one-time projects.
+      const planBox = async () => {
+        const box = document.getElementById('ws-plan');
+        if (!box) return;
+        const d = await api(`/api/workspaces/${id}/plans`).catch(() => null);
+        if (!d) return;
+        const cur = d.current, eur = (n) => `€${Number(n).toFixed(2)}`;
+        box.className = 'small';
+        box.innerHTML = `${cur ? `<p>${badge(d.statuses[cur.status])} <b>${esc(d.plans[cur.id].name)}</b>, ${eur(d.plans[cur.id].price)} a month · since ${fmt(cur.since)}</p>` : '<p class="muted">No plan chosen yet. The client chooses one under Plans and payment, or you set one here.</p>'}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="pl-plan">${Object.entries(d.plans).map(([k, p]) => `<option value="${k}" ${cur?.id === k ? 'selected' : ''}>${esc(p.name)} · ${eur(p.price)}</option>`).join('')}</select>
+            <button class="btn small good" data-pl="active">Mark active (paid)</button>${cur && cur.status !== 'cancelled' ? '<button class="btn small" data-pl="cancelled">Cancel plan</button>' : ''}</div>
+          <p class="muted" style="margin:6px 0 0">Payments are not connected yet: mark a plan active once the client has paid.</p>
+          ${d.quotes.length ? `<h4 style="margin:12px 0 4px">One-time projects</h4>${d.quotes.map((q) => `<div style="border-top:1px solid var(--line,#eef1f5);padding:8px 0">
+            <div>${badge(q.status)} ${esc(q.needs)}${q.budget ? ` · budget ${esc(q.budget)}` : ''}${q.deadline ? ` · by ${esc(q.deadline)}` : ''}</div>
+            ${q.price ? `<div style="margin-top:4px"><b>${eur(q.price)}</b>: ${esc(q.description)}</div>` : ''}
+            ${['requested', 'quoted'].includes(q.status) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input data-qp="${q.id}" inputmode="decimal" placeholder="Price €" value="${q.price ?? ''}" style="width:90px"><input data-qd="${q.id}" placeholder="What the price includes" value="${esc(q.description || '')}" style="flex:1;min-width:180px"><button class="btn small primary" data-qs="${q.id}">${q.status === 'quoted' ? 'Update quote' : 'Send quote'}</button></div>` : ''}
+          </div>`).join('')}` : ''}`;
+        box.querySelectorAll('[data-pl]').forEach((b) => (b.onclick = async () => { try { await api(`/api/workspaces/${id}/plan`, { method: 'PUT', body: { planId: document.getElementById('pl-plan').value, status: b.dataset.pl } }); toast('Plan updated'); planBox(); } catch (err) { toast(err.message); } }));
+        box.querySelectorAll('[data-qs]').forEach((b) => (b.onclick = async () => { const q = b.dataset.qs; try { await post(`/api/workspaces/${id}/quotes/${q}`, { price: box.querySelector(`[data-qp="${q}"]`).value, description: box.querySelector(`[data-qd="${q}"]`).value }); toast('Quote sent to the client'); planBox(); } catch (err) { toast(err.message); } }));
+      };
+      planBox();
       document.getElementById('ws-up').onsubmit = async (e) => {
         e.preventDefault();
         const files = [...document.getElementById('ws-file').files];

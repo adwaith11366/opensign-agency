@@ -113,6 +113,23 @@
   .bk-set input[type=number], .bk-set input[type=email] { width: 100%; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; box-sizing: border-box; }
   .switch { display: flex; gap: 8px; align-items: center; font-weight: 400; margin-top: 10px; }
   @media (max-width: 760px) { .bk { grid-template-columns: 1fr; } .bk-act { justify-content: flex-start; } .bk-set { grid-template-columns: 1fr; } }
+  /* Plans and payment. */
+  .plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; align-items: stretch; }
+  .plan { border: 1px solid #e3e8ef; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px; background: #fff; position: relative; }
+  .plan.popular { border: 2px solid #0a6c96; box-shadow: 0 10px 30px rgba(10, 108, 150, .12); }
+  .plan.current { border: 2px solid #1d6b43; }
+  .plan .ribbon { position: absolute; top: -11px; left: 18px; background: #0a6c96; color: #fff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+  .plan.current .ribbon { background: #1d6b43; }
+  .plan h4 { margin: 4px 0 0; font-size: 18px; }
+  .price { font-size: 30px; font-weight: 800; letter-spacing: -.02em; } .price small { font-size: 14px; font-weight: 500; color: #5a6472; }
+  .plan ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; font-size: 14px; flex: 1; align-content: start; }
+  .plan li::before { content: "✓"; color: #1d6b43; font-weight: 700; margin-right: 7px; }
+  .plan .btn { width: 100%; justify-content: center; }
+  .plan.custom { background: linear-gradient(160deg, #f3f9fc, #fff); border-style: dashed; }
+  .pay-note { border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px 14px; margin-top: 14px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: #fbfcfd; }
+  .quote { border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+  @media (max-width: 1000px) { .plans { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 600px) { .plans { grid-template-columns: 1fr; } }
   .field-x { display: flex; gap: 6px; align-items: center; }
   .field-x input { flex: 1; min-width: 0; font: inherit; padding: 8px; border: 1px solid #cfd6e0; border-radius: 8px; }
   .field-x button { border: 1px solid #cfd6e0; background: #fff; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #b42318; white-space: nowrap; }
@@ -140,7 +157,7 @@ async function call(path, body) {
   if (!res.ok) throw new Error(data.error || 'Something went wrong');
   return data;
 }
-let profileOpen = false, bookingsData = null, size = 'desktop', poll = null, tab = 'bookings', content = null, menuEdit = null;
+let profileOpen = false, plansData = null, bookingsData = null, size = 'desktop', poll = null, tab = 'bookings', content = null, menuEdit = null;
 function draw(p) {
   const y = window.scrollY;
   const step = p.stages.indexOf(p.status);
@@ -185,8 +202,9 @@ function draw(p) {
     </div>
     <div class="panel dash" style="margin-top:14px">
       <div class="dash-head"><div><h2 style="font-size:20px">My business</h2><div class="small muted">Change your name, words, menu, photos and contact details. Your website shows each change as soon as you save.</div></div></div>
-      <div class="tabs" role="tablist">${[['bookings', 'Bookings'], ['words', 'Name and words'], ['menu', 'Menu'], ['photos', 'Photos'], ['contact', 'Contact details']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+      <div class="tabs" role="tablist">${[['bookings', 'Bookings'], ['plans', 'Plans and payment'], ['words', 'Name and words'], ['menu', 'Menu'], ['photos', 'Photos'], ['contact', 'Contact details']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
       <div class="tab-body" data-body="bookings" ${tab === 'bookings' ? '' : 'hidden'}><div id="t-bookings" class="muted">Loading…</div></div>
+      <div class="tab-body" data-body="plans" ${tab === 'plans' ? '' : 'hidden'}><div id="t-plans" class="muted">Loading…</div></div>
       <div class="tab-body" data-body="words" ${tab === 'words' ? '' : 'hidden'}><div id="t-words" class="muted">Loading…</div></div>
       <div class="tab-body" data-body="menu" ${tab === 'menu' ? '' : 'hidden'}><div id="t-menu" class="muted">Loading…</div></div>
       <div class="tab-body" data-body="photos" ${tab === 'photos' ? '' : 'hidden'}><div id="t-photos" class="muted">Loading…</div></div>
@@ -377,8 +395,61 @@ async function save(path, body, said) {
   catch (err) { note(said, err.message, true); }
 }
 function drawDash() {
+  drawPlans();
   drawBookings(); drawWords(); drawMenu(); drawPhotos();
 }
+// ---------- Plans and payment ----------
+const eur = (n) => `€${Number(n).toFixed(2)}`;
+function drawPlans() {
+  const el = document.getElementById('t-plans');
+  if (!el) return;
+  if (!plansData) { call('/api/client/plans').then((d) => { plansData = d; drawPlans(); }).catch((e) => { el.textContent = e.message; }); return; }
+  const d = plansData, cur = d.current && d.current.status !== 'cancelled' ? d.current : null;
+  const card = ([id, p]) => {
+    const mine = cur?.id === id;
+    return `<div class="plan${mine ? ' current' : p.popular ? ' popular' : ''}">
+      ${mine ? `<span class="ribbon">${cur.status === 'active' ? 'Your plan' : 'Requested'}</span>` : p.popular ? '<span class="ribbon">Most chosen</span>' : ''}
+      <h4>${esc(p.name)}</h4><div class="price">${eur(p.price)} <small>/ month</small></div>
+      <div class="small muted">${esc(p.blurb)}</div>
+      <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+      ${mine ? `<button class="btn" disabled>${cur.status === 'active' ? 'Your current plan' : 'Waiting for the team'}</button>` : `<button class="btn ${p.popular ? 'primary' : ''}" data-plan="${id}">${cur ? `Switch to ${esc(p.name)}` : `Choose ${esc(p.name)}`}</button>`}
+    </div>`;
+  };
+  const quote = (q) => `<div class="quote"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>One-time project</b><span class="st ${q.status === 'accepted' ? 'confirmed' : q.status === 'declined' ? 'declined' : 'waiting'}">${esc({ requested: 'waiting for our quote', quoted: 'quote ready', accepted: 'accepted', declined: 'declined' }[q.status] || q.status)}</span></div>
+      <div class="small muted" style="margin-top:4px">${esc(q.needs)}${q.budget ? ` · budget ${esc(q.budget)}` : ''}${q.deadline ? ` · by ${esc(q.deadline)}` : ''}</div>
+      ${q.price ? `<div style="margin-top:8px"><span class="price" style="font-size:22px">${eur(q.price)}</span> <span class="small muted">one-time</span><div class="small" style="margin-top:4px">${esc(q.description)}</div></div>` : ''}
+      ${q.status === 'quoted' ? `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn good" data-quote="${q.id}" data-accept="1">Accept quote</button><button class="btn" data-quote="${q.id}" data-accept="0">Decline</button></div>` : ''}
+      ${q.status === 'accepted' ? '<div class="small" style="margin-top:8px;color:#1d6b43">Thank you! We will send you the payment details and start.</div>' : ''}</div>`;
+  el.className = '';
+  el.innerHTML = `
+    <p style="margin-top:0">Choose a monthly plan, or ask for a one-time project priced for what you need. You can change your plan at any time.</p>
+    <div class="plans">${Object.entries(d.plans).map(card).join('')}
+      <div class="plan custom"><h4>One-time project</h4><div class="price" style="font-size:22px">Custom <small>price</small></div>
+        <div class="small muted">Priced on what you need. Tell us, and we send you a quote.</div>
+        <form id="q-form" style="display:grid;gap:6px;flex:1">
+          <textarea id="q-needs" rows="4" maxlength="2000" placeholder="What do you need? For example: a website with an online shop for our cakes" style="width:100%;font:inherit;padding:8px;border:1px solid #cfd6e0;border-radius:8px;box-sizing:border-box" required></textarea>
+          <input id="q-budget" maxlength="60" placeholder="Budget (optional)" style="font:inherit;padding:8px;border:1px solid #cfd6e0;border-radius:8px">
+          <input id="q-when" maxlength="60" placeholder="When do you need it? (optional)" style="font:inherit;padding:8px;border:1px solid #cfd6e0;border-radius:8px">
+          <button class="btn primary" style="margin-top:auto">Ask for a quote</button><span id="q-said" class="small"></span>
+        </form></div>
+    </div>
+    <div class="pay-note"><svg width="34" height="24" viewBox="0 0 34 24" aria-hidden="true"><rect x="1" y="1" width="32" height="22" rx="4" fill="#0a6c96"/><rect x="1" y="6" width="32" height="4" fill="#06445f"/><rect x="5" y="15" width="10" height="3" rx="1.5" fill="#cfe3ee"/></svg><div style="flex:1;min-width:220px"><b>Payment</b><div class="small muted">${cur ? `${esc(d.plans[cur.id].name)}, ${eur(d.plans[cur.id].price)} a month: ${cur.status === 'active' ? 'active and paid. Thank you!' : 'the team confirms your plan and sends you the payment details.'}` : 'Online card payment is coming soon. Until then the team sends you the payment details when you choose a plan.'}</div></div><button class="btn" disabled title="Coming soon">Pay by card · soon</button></div>
+    ${d.quotes.length ? `<h3 style="margin:18px 0 0">Your quotes</h3>${d.quotes.map(quote).join('')}` : ''}`;
+  el.querySelectorAll('[data-plan]').forEach((b) => (b.onclick = async () => {
+    const p = d.plans[b.dataset.plan];
+    if (!confirm(`Choose ${p.name} for ${eur(p.price)} a month? The team confirms it and sends you the payment details.`)) return;
+    try { plansData = await call('/api/client/plans', { plan: b.dataset.plan }); drawPlans(); } catch (err) { alert(err.message); }
+  }));
+  el.querySelectorAll('[data-quote]').forEach((b) => (b.onclick = async () => {
+    try { plansData = await call(`/api/client/quotes/${b.dataset.quote}`, { accept: b.dataset.accept === '1' }); drawPlans(); } catch (err) { alert(err.message); }
+  }));
+  document.getElementById('q-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try { plansData = await call('/api/client/quotes', { needs: document.getElementById('q-needs').value, budget: document.getElementById('q-budget').value, deadline: document.getElementById('q-when').value }); drawPlans(); }
+    catch (err) { note(document.getElementById('q-said'), err.message, true); }
+  };
+}
+
 // ---------- Bookings ----------
 const niceDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 async function loadBookings() { bookingsData = await call('/api/client/bookings'); drawBookings(); }
