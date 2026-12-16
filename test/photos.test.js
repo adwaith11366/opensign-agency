@@ -47,3 +47,21 @@ test('signature panels and menu items get their own dish; the owner\'s photos st
   assert.equal(new Set(out.photos.signatures).size, 4, 'no photo twice');
   assert.ok(out.credits.length && out.sources.every((s) => s.licence === 'Unsplash licence'));
 });
+
+test('a menu item is pictured as what it is called, not by a word in its description or section', async () => {
+  const { matchDishPhotos } = await import('../src/photos/library.js');
+  const { subjectPhotos } = await import('../src/photos/dishes.js');
+  const of = (subject) => new Set(subjectPhotos(subject).map((p) => p.src));
+  const menu = [
+    { category: 'Drinks', items: [{ name: 'House red wine', desc: 'pairs well with our pasta' }, { name: 'Espresso', desc: '' }] },
+    { category: 'Pasta', items: [{ name: 'Penne', desc: 'with a cappuccino-coloured cream sauce' }, { name: 'Carbonara', desc: '' }] },
+    { category: 'Desserts', items: [{ name: 'House special', desc: 'ask your waiter' }] },
+  ];
+  const r = matchDishPhotos({ photos: { signatures: [] }, menu, seed: 1, category: 'restaurant', cuisine: 'italian', name: 'Laristita' }).menu;
+  const photo = (c, i) => r[c].items[i].photo;
+  assert.ok(of('red-wine').has(photo(0, 0)), 'the wine shows wine, not pasta');
+  assert.ok(of('espresso').has(photo(0, 1)));
+  assert.ok(of('pasta').has(photo(1, 0)), 'the penne shows pasta, not coffee');
+  assert.ok(of('spaghetti').has(photo(1, 1)));
+  assert.ok(of('cake-slice').has(photo(2, 0)), 'a name that says nothing falls back to its section');
+});

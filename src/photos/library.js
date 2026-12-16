@@ -240,7 +240,10 @@ export function matchDishPhotos({ photos, signatures = [], menu = [], seed, cate
     if (!p) { p = pick.any(); if (p) added.push(p); }
     return p?.src || src;
   });
-  const outMenu = menu.map((c) => ({ ...c, items: (c.items || []).map((it) => (it.photo ? it : { ...it, photo: take(`${it.name} ${it.desc || ''} ${c.category || ''}`)?.src || null })) }));
+  // A menu item is pictured as what it is called: its name first, then its words, then its section. (Reading them all
+  // at once showed a wine "that pairs well with our pasta" as pasta.)
+  const takeItem = (it, c) => { const s = dishSubject(it.name) || dishSubject(it.desc) || dishSubject(c.category); const p = s ? pick.take(s) : null; if (p) added.push(p); return p; };
+  const outMenu = menu.map((c) => ({ ...c, items: (c.items || []).map((it) => (it.photo ? it : { ...it, photo: takeItem(it, c)?.src || null })) }));
   const uniq = [...new Map(added.map((p) => [p.id, p])).values()];
   return {
     photos: { ...photos, signatures: sig },

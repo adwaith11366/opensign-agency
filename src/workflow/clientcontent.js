@@ -4,7 +4,7 @@
 
 import { db } from '../db/index.js';
 import { getOutput, editOutput } from '../db/records.js';
-import { addPhoto, removePhoto } from '../photos/library.js';
+import { addPhoto, matchDishPhotos, removePhoto } from '../photos/library.js';
 import { SITE_TEXTS, applySiteText, getDetails, saveDetails } from '../employees/sitebuild.js';
 import { getWorkspace, placeOwnPhotos, say, writePages } from './workspaces.js';
 
@@ -30,6 +30,14 @@ const site = (w) => {
   return spec?.slug ? { o, spec } : null;
 };
 
+/** Their menu with a photo of each item, chosen by the item's name (their own named dish photos go on top later). */
+function picturedMenu(spec, menu) {
+  const fresh = menu.map((c) => ({ ...c, items: c.items.map((i) => ({ ...i, photo: null })) }));
+  try {
+    return matchDishPhotos({ photos: { ...(spec.photos || {}), signatures: [] }, menu: fresh, seed: spec.slug, category: spec.business?.category, name: spec.business?.name }).menu;
+  } catch { return fresh; }
+}
+
 /** Puts the saved name, words, menu and photos onto the pages that exist (draft or live). */
 export function refresh(workspaceId) {
   const w = getWorkspace(workspaceId);
@@ -40,7 +48,7 @@ export function refresh(workspaceId) {
   // Their menu replaces ours; ours is kept (aiMenu) for when they clear theirs.
   const aiMenu = spec.aiMenu || { menu: spec.menu, sample: Boolean(spec.menuSample) };
   spec = d.menu.length
-    ? { ...spec, aiMenu, menu: d.menu.map((c) => ({ ...c, items: c.items.map((i) => ({ ...i })) })), menuSample: false }
+    ? { ...spec, aiMenu, menu: picturedMenu(spec, d.menu), menuSample: false }
     : { ...spec, aiMenu, menu: aiMenu.menu, menuSample: aiMenu.sample };
   spec = placeOwnPhotos(spec, w.materials);
   spec.bookingRules = { maxGuests: d.bookings?.maxGuests || null };

@@ -75,6 +75,12 @@ test('their menu replaces our sample; clearing it brings ours back', async () =>
   assert.deepEqual(now().menu.map((c) => c.items.map((i) => [i.name, i.price])), [[['Flat white', 3.5], ['Espresso', 2]]]);
   assert.equal(now().menuSample, false);
   assert.match(page(), /Flat white/);
+  // Each item they typed gets the photo of what it is called.
+  const { subjectPhotos } = await import('../src/photos/dishes.js');
+  const isOf = (subject, src) => subjectPhotos(subject).some((p) => p.src === src);
+  const [flat, esp] = now().menu[0].items;
+  assert.ok(isOf('cappuccino', flat.photo), `a flat white shows coffee: ${flat.photo}`);
+  assert.ok(isOf('espresso', esp.photo), 'an espresso shows an espresso');
   await post('/api/client/menu', { menu: [] });
   assert.equal(now().menuSample, true);
   assert.deepEqual(now().menu.map((c) => c.category), spec.menu.map((c) => c.category));
