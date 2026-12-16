@@ -383,3 +383,22 @@ export function clientSaveBookingSettings(accountId, body = {}) {
   say(w.id, 'Client', 'Changed their booking settings.', 'client');
   return bookingsForWorkspace(w.id);
 }
+
+/** The client changes their own password: the current one first, then a new one of at least 10 characters. */
+export function changeClientPassword(accountId, current, next) {
+  const me = activeClient(accountId);
+  if (!me) throw new ClientError('Please sign in again.');
+  const a = db.prepare('SELECT * FROM client_accounts WHERE id = ?').get(me.id);
+  const got = Buffer.from(hash(String(current || ''), a.pass_salt), 'hex');
+  const want = Buffer.from(a.pass_hash, 'hex');
+  if (got.length !== want.length || !timingSafeEqual(got, want)) throw new ClientError('Your current password is not right.');
+  const pw = String(next || '');
+  if (pw.length < 10) throw new ClientError('Make the new password at least 10 characters long.');
+  if (pw.length > 200) throw new ClientError('That password is too long.');
+  if (pw === String(current)) throw new ClientError('Choose a password different from the current one.');
+  if (pw.toLowerCase().includes(String(a.email || '').split('@')[0].toLowerCase()) && String(a.email || '').split('@')[0].length >= 4) throw new ClientError('Choose a password that does not contain your email name.');
+  const salt = randomBytes(16).toString('hex');
+  db.prepare('UPDATE client_accounts SET pass_hash = ?, pass_salt = ? WHERE id = ?').run(hash(pw, salt), salt, a.id);
+  say(me.workspaceId, 'Client', 'Changed their password.');
+  return { ok: true };
+}

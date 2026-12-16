@@ -256,3 +256,16 @@ test('the client sets up a profile once; it is there at every sign-in, and the B
   await req('/api/client/profile', { fullName: 'Anna Bērziņa', role: 'Manager' });
   assert.ok(ws.getWorkspace(wa.id).messages.some((m) => /Updated their profile/.test(m.text)));
 });
+
+test('the client changes their own password; the old one stops working', async () => {
+  const { email, password } = cl.createClientLogin(wb.id, 'pw-owner@other.lv');
+  const { cookie } = await login(email, password);
+  const change = (current, next) => fetch(base + '/api/client/password', { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ current, next }) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  assert.match((await change('wrong-password', 'a-new-password-1')).body.error, /current password is not right/);
+  assert.match((await change(password, 'short')).body.error, /at least 10/);
+  assert.match((await change(password, 'pw-owner-2024!')).body.error, /email name/);
+  assert.equal((await change(password, 'Riga-terrace-77')).status, 200);
+  assert.equal((await login(email, password)).status, 401, 'the old password no longer works');
+  assert.equal((await login(email, 'Riga-terrace-77')).status, 200);
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM client_accounts WHERE email = ?').get(email)).includes('Riga-terrace-77'), 'kept only as a hash');
+});

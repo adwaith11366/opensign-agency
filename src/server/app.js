@@ -28,7 +28,7 @@ import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
 import { checkCredentials, clientAgencyView, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionRole, sessionUser } from './auth.js';
 import { checkGuest, createGuestLogin, demoForced, guestBlocked, guestInfo, heldEmails, isDemoMode, setDemoMode, setGuestLogin } from '../workflow/demo.js';
-import { ClientError, checkClient, clientAddPhoto, clientBookings, clientDecideBooking, clientSaveBookingSettings, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
+import { ClientError, changeClientPassword, checkClient, clientAddPhoto, clientBookings, clientDecideBooking, clientSaveBookingSettings, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -270,6 +270,8 @@ export function createApp() {
   app.post('/api/client/bookings/:bid', rateLimit('client-bookings', 60, 600000));
   app.post('/api/client/bookings/:bid', asClient(async (id, req, res) => res.json(await clientDecideBooking(id, req.params.bid, String(req.body?.action || ''), req.body?.note))));
   app.post('/api/client/booking-settings', asClient((id, req, res) => res.json(clientSaveBookingSettings(id, req.body || {}))));
+  app.post('/api/client/password', rateLimit('client-password', 8, 600000));
+  app.post('/api/client/password', asClient((id, req, res) => res.json(changeClientPassword(id, req.body?.current, req.body?.next))));
   app.get('/api/client/profile', asClient((id, req, res) => res.json(clientProfile(id))));
   app.post('/api/client/profile', rateLimit('client-profile', 20, 600000));
   app.post('/api/client/profile', asClient((id, req, res) => res.json(saveClientProfile(id, req.body || {}))));
