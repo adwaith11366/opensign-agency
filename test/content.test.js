@@ -21,6 +21,7 @@ const ws = await import('../src/workflow/workspaces.js');
 const cl = await import('../src/workflow/clients.js');
 const { SITES_DIR } = await import('../src/employees/common.js');
 const { renderCinematic } = await import('../src/employees/cinematic.js');
+const { subjectPhotos, dishSubject } = await import('../src/photos/dishes.js');
 const { writeFile } = await import('../src/employees/common.js');
 
 const server = createApp().listen(0, '127.0.0.1');
@@ -76,7 +77,6 @@ test('their menu replaces our sample; clearing it brings ours back', async () =>
   assert.equal(now().menuSample, false);
   assert.match(page(), /Flat white/);
   // Each item they typed gets the photo of what it is called.
-  const { subjectPhotos } = await import('../src/photos/dishes.js');
   const isOf = (subject, src) => subjectPhotos(subject).some((p) => p.src === src);
   const [flat, esp] = now().menu[0].items;
   assert.ok(isOf('cappuccino', flat.photo), `a flat white shows coffee: ${flat.photo}`);
@@ -84,6 +84,8 @@ test('their menu replaces our sample; clearing it brings ours back', async () =>
   await post('/api/client/menu', { menu: [] });
   assert.equal(now().menuSample, true);
   assert.deepEqual(now().menu.map((c) => c.category), spec.menu.map((c) => c.category));
+  // Our menu comes back with each item pictured as what it is called (a wrong old photo is not kept).
+  assert.ok(now().menu[0].items.every((i) => !i.photo || subjectPhotos(dishSubject(i.name) || dishSubject(i.desc) || dishSubject(now().menu[0].category)).some((p) => p.src === i.photo)));
 });
 
 test('their photos go where they fit, and a removed one leaves no gap', async () => {

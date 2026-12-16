@@ -49,7 +49,7 @@ export function refresh(workspaceId) {
   const aiMenu = spec.aiMenu || { menu: spec.menu, sample: Boolean(spec.menuSample) };
   spec = d.menu.length
     ? { ...spec, aiMenu, menu: picturedMenu(spec, d.menu), menuSample: false }
-    : { ...spec, aiMenu, menu: aiMenu.menu, menuSample: aiMenu.sample };
+    : { ...spec, aiMenu, menu: picturedMenu(spec, aiMenu.menu || []), menuSample: aiMenu.sample };
   spec = placeOwnPhotos(spec, w.materials);
   spec.bookingRules = { maxGuests: d.bookings?.maxGuests || null };
   writePages(w, spec, w.status === 'Published');
