@@ -27,7 +27,7 @@ decided, what is next, and what the Boss still has to decide or set up.
 
 | Commit | What |
 | --- | --- |
-| (latest) | Plans and payment, a first version without a payment provider: Starter €10.99, Pro €24.99, Business €59.99 a month and a one-time project by quote; the Boss confirms plans and writes quotes |
+| 5e7d54f | Plans and payment, a first version without a payment provider: Starter €10.99, Pro €24.99, Business €59.99 a month and a one-time project by quote; the Boss confirms plans and writes quotes |
 | 03e55ff | Clients change their own password |
 | fd4ea08 | Motion styles: every website moves in its own way |
 | 5b8d131 | Photo check: every favourite card and menu item shows what it is called |
@@ -44,6 +44,20 @@ decided, what is next, and what the Boss still has to decide or set up.
 | 161026f, 5e61796 | Client login emailed straight away |
 | 9d4733a | Start fresh: clear old work, keep businesses with animated websites |
 | dca95db | Email logins, removable details, corner watermark, phone menu |
+
+## Where we stopped (16 December 2026)
+
+Everything above is built, tested (112 tests) and on GitHub. The Boss deploys it all together on Render.
+Open, in no particular order; each is talked through before it is built:
+
+1. Workflow polish (proposed, waiting for "start"): the Send button reads "Hold (demo mode)" in demo mode; a
+   "Ready to launch" list per business; "Send all approved" after going live; a warning when going live if the
+   Gmail script is still in its own test mode (LIVE = false, 5 emails a day).
+2. Payments for real: connect Stripe or Wise to the plans (the Boss decides which).
+3. Custom domains (plan below).
+4. Terms of Service, Data Processing Agreement and privacy notices: a first draft was written in the chat on
+   16 December 2026 and parked "for the end"; the open points were the agency's legal entity details, cold
+   emails to businesses under Latvian law, the liability limits, and Groq (a US AI provider).
 
 ## Next: custom domains (planned, not started; wait for "start")
 
