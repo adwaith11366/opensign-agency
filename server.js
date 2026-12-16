@@ -20,7 +20,7 @@ if (upgraded) console.log(`Moved ${upgraded} page(s) to private photo addresses`
 const restored = restoreFiles();
 if (restored) console.log(`Restored ${restored} stored file(s)`);
 // The photo check over every site made before it existed: a picture that does not show its label is replaced.
-try { for (const d of checkAllSitePhotos()) console.log(`Photo check: ${d.slug}: ${d.fixed.join(', ')}`); } catch (err) { console.error('[photo check]', err.message); }
+try { for (const d of checkAllSitePhotos()) console.log(`Site check: ${d.slug}: ${[d.fixed.join(', '), d.motion && `motion style ${Object.values(d.motion).join('/')}`].filter(Boolean).join('; ')}`); } catch (err) { console.error('[photo check]', err.message); }
 const app = createApp();
 
 // Only this PC can connect directly; the public reaches it through the tunnel.

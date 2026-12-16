@@ -5,6 +5,7 @@
 import { fontsUrl } from './brand.js';
 import { agencyHost, demoGuard } from './watermark.js';
 import { auditPhotos } from '../photos/audit.js';
+import { motionFor } from './motion.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '');
@@ -96,6 +97,8 @@ const img = (src, w) => (!src ? '' : /^https:\/\/images\.unsplash\.com\//.test(s
 export function renderCinematic(spec) {
   // Every labelled picture is checked against its label before the page is drawn (see photos/audit.js).
   spec = auditPhotos(spec).spec;
+  // Its own motion style (how things appear, the title, photos, buttons, tempo): see motion.js.
+  const motion = motionFor(spec);
   const { business: b, brand, copy: c, photos: p } = spec;
   const prof = { ...profileFor(b.category), ...(spec.profile || {}) };
   const L = { ...prof.labels, ...(spec.labels || {}) };
@@ -269,7 +272,7 @@ export function renderCinematic(spec) {
   <link rel="stylesheet" href="${TPL}/css/sections.css">
   <style>:root{${vars}}</style>
 </head>
-<body>
+<body data-reveal="${motion.reveal}" data-title="${motion.title}" data-photo="${motion.photo}" data-hover="${motion.hover}" data-tempo="${motion.tempo}">
   ${spec.demo ? `<div class="concept" role="note"><span class="concept__long">Concept site prepared for ${esc(b.name)} by OpenSign AI, not affiliated. ${prof.takesBookings ? 'Bookings here are not sent.' : ''}</span><span class="concept__short">Concept by OpenSign AI · not affiliated</span></div>` : ''}
   <div class="loader" id="loader"><div class="loader__brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name)}">` : esc(b.shortName || b.name)}</div><div class="loader__count" id="loaderCount">0</div><div class="loader__line"><span id="loaderLine"></span></div></div>
   <div class="cursor" aria-hidden="true"><div class="cursor__dot"></div><div class="cursor__ring"><span class="cursor__label"></span></div></div>
@@ -286,7 +289,7 @@ export function renderCinematic(spec) {
       <div class="hero__shade"></div>
       <div class="hero__content">
         <p class="eyebrow" data-hero-fade="in-out">${esc(c.eyebrow)}</p>
-        <h1 class="hero__title glitch" data-text="${esc(c.heroTitle)}">${esc(c.heroTitle)}</h1>
+        <h1 class="hero__title${motion.title === 'glitch' ? ' glitch' : ''}" data-text="${esc(c.heroTitle)}">${esc(c.heroTitle)}</h1>
         <p class="hero__sub" data-hero-fade="in-out">${esc(c.heroSub)}</p>
       </div>
       <div class="hero__late" data-hero-fade="late">

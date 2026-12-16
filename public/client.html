@@ -174,7 +174,7 @@ function draw(p) {
           <input type="text" id="au-name" maxlength="120" value="${esc(need[0])}" aria-label="What is in the photo"></div>
           <input type="file" id="au-file" accept="image/jpeg,image/png,image/webp" aria-label="Photo file">
           <div class="ask-row"><button type="button" class="btn primary" id="au-go">Upload and continue</button><button type="button" class="btn" id="au-similar">Use a similar photo</button></div></div>` : ''}
-        ${p.canChangeLive && !asking ? `<div class="chips">${['Make the colours warmer', 'Use new photos', 'Give it a fresh new look', 'Make the opening line shorter', 'Hide the booking section'].map((c) => `<button type="button" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+        ${p.canChangeLive && !asking ? `<div class="chips">${['Make the colours warmer', 'Use new photos', 'Try different animations', 'Give it a fresh new look', 'Make the opening line shorter', 'Hide the booking section'].map((c) => `<button type="button" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
         <form id="ask">
           <label for="txt" class="small" style="margin-top:0">${asking ? 'Your answer to Arturs' : p.canChangeLive ? 'What should Arturs change?' : 'Your message to the team'}</label>
           <textarea id="txt" rows="3" maxlength="1500" placeholder="${p.canChangeLive ? 'For example: use a dark green background and say we have vegan cakes' : 'Suggestions, questions or changes you would like'}" ${working ? 'disabled' : ''}></textarea>

@@ -7,6 +7,7 @@ import { db, nowIso } from '../db/index.js';
 import { generateJson, obj, str, arr, aiAvailable } from '../ai/index.js';
 import { getLead, getOutput, editOutput } from '../db/records.js';
 import { DEFAULT_ORDER, SECTION_NAMES } from '../employees/cinematic.js';
+import { motionFor, pickMotion } from '../employees/motion.js';
 import { SUBJECTS, hasPhotoFor } from '../photos/dishes.js';
 export { hasPhotoFor };
 import { contrast, fitColour } from '../employees/brand.js';
@@ -111,7 +112,7 @@ async function runChange(id, request) {
   const sections = [...new Set([...DEFAULT_ORDER, ...(prev.layout?.order || [])])].filter((k) => SECTION_NAMES[k]).map((k) => `${k} (${SECTION_NAMES[k]})`).join(', ');
   const own = w.materials.filter((m) => m.role !== 'video');
   const plan = await generateJson({
-    system: `You are Arturs, web developer at OpenSign AI, changing a client's draft website live while they watch. Decide what to change for the request, and answer the client in one or two friendly sentences, in first person, saying what you are changing. You can: rewrite wording (words), give a whole new style of fonts, colours and layout (newLook), choose new photos (newPhotos), set the main or background colour, hide or show sections. Sections: ${sections}.
+    system: `You are Arturs, web developer at OpenSign AI, changing a client's draft website live while they watch. Decide what to change for the request, and answer the client in one or two friendly sentences, in first person, saying what you are changing. You can: rewrite wording (words), give a whole new style of fonts, colours and layout (newLook), choose new photos (newPhotos), give the site different animations (newMotion: how sections and photos appear, the opening title, buttons, tempo), set the main or background colour, hide or show sections. Sections: ${sections}.
 Before you change anything, check you have what the request needs. Never fill a gap with a guess or a random picture: ask instead.
 - Every specific thing the client wants shown in a photo, or added as a dish, drink, product or service (it gets a photo on the site), goes in "pictured", one per item, named plainly (for example "Coca-Cola", "our logo", "our terrace"). The system checks whether a real photo exists.
 - If you need information you do not have (prices, facts, which item they mean, the exact words), put one short question in "question" and change nothing yet.
@@ -124,6 +125,7 @@ Never invent facts about the business (prices, awards, history). If something ca
       wordsChange: str('What to change in the wording, plainly, or empty'),
       newLook: str('yes or no: a whole new style'),
       newPhotos: str('yes or no: new photos'),
+      newMotion: str('yes or no: different animations'),
       accent: str('Main colour as #rrggbb if the client asked for one, else empty'),
       background: str('Background colour as #rrggbb if asked, else empty'),
       hide: arr(str('Section id to hide')),
@@ -163,6 +165,11 @@ Never invent facts about the business (prices, awards, history). If something ca
       if (words) saveDetails(w.lead_id, { ...getDetails(w.lead_id), site: theirWords });
       return ask(id, request, askFor(unphotographed), unphotographed);
     }
+  }
+  // Different animations: a motion style clearly unlike the one it had (a new look brings its own already).
+  if (yes(plan.newMotion) && !look) {
+    step(id, 'Choosing new animations');
+    spec = { ...spec, motion: pickMotion({ category: spec.business?.category, seed: `${spec.slug}:${Date.now()}`, avoid: motionFor(spec) }) };
   }
   const design = applyDesign(spec, plan);
   for (const what of design.did) step(id, what);

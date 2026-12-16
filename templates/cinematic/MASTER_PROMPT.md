@@ -174,6 +174,31 @@ These values are what makes the reference feel expensive. Keep them unless the b
 - Every effect turns off under `prefers-reduced-motion`. The cursor, tilt and eased wheel scrolling are disabled on touch screens.
 - One motion idea at a time per screen. If two things compete for attention, slow or remove one.
 
+#### Motion styles: every website moves in its own way
+
+No two sites should feel the same when you scroll them. Each site gets its own motion style, kept on its record
+(`spec.motion`, chosen in `src/employees/motion.js`) and drawn by the shared template (`body` data attributes, styles at
+the end of `css/style.css`). It has five parts:
+
+| Part | Choices |
+| --- | --- |
+| How sections appear (`reveal`) | rise, blur (come into focus), wipe (from the side), scale (grow into place) |
+| Opening title (`title`) | letters (rise in one by one), glitch (rise in, then a light glitch), sweep (a soft light passes over the letters), focus (letters grow out of a blur) |
+| Photos coming in (`photo`) | wipe (up), zoom (soft zoom and fade), slide (from the side), iris (open from the centre) |
+| Buttons (`hover`) | magnetic (follow the cursor), lift, glow |
+| Tempo (`tempo`) | calm, normal, lively |
+
+- Fit the business. Spas, salons and patisseries are calm: focus, sweep or letters titles, blur or scale reveals,
+  lift or glow buttons, never glitch or magnetic. Burger bars, pubs and ice-cream places are lively. Cafes and
+  restaurants can take any style.
+- A site keeps its style on every rebuild, so it keeps its character. A new look brings a clearly different style
+  (at least two of reveal, title and photo change). A client can ask Arturs for "different animations".
+- Quality is the same for every style: the easing above, nothing over 2.4s, smooth at 60 fps on a mid-range phone,
+  hover effects only where there is a mouse, and every style shows its finished state at once for visitors who
+  turned motion off.
+- Check each site's style in the quality check at desktop and phone width: the title intro, a section reveal and a
+  photo coming in, and that nothing jumps, flickers or stays hidden.
+
 #### Realism checklist
 
 - Real photos everywhere. No gradients standing in for food or rooms in a finished build.
@@ -233,6 +258,8 @@ Run the site locally and go through every item. Fix and recheck until all pass.
 - No leftover reference content (run the search from Phase 4).
 - Reduced motion: with the OS setting on, the page is still complete and readable.
 - Every photo has a recorded source and licence in `business.json`.
+- Motion style: the title intro, section reveals and photos come in cleanly in this site's own style, on desktop and
+  phone, with nothing left hidden; with reduced motion on, everything shows at once.
 - Photo rule: go through the four favourite cards and every menu photo, desktop and phone. Each one shows exactly what
   its label says (see "Photo rule" above). One wrong picture means the site is not done.
 - Clear any test bookings from localStorage (`halden_reservations` key, or the renamed key) before taking screenshots.

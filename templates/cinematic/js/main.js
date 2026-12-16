@@ -446,7 +446,8 @@ function phoneMenu(nav) {
    ========================================================== */
 function marqueeModule() {
   const tracks = [...document.querySelectorAll("[data-marquee]")];
-  const SPEED = 0.35;
+  // The site's tempo: calm sites drift slower, lively ones quicker.
+  const SPEED = 0.35 * ({ calm: 0.7, lively: 1.35 }[document.body.dataset.tempo] || 1);
   // Widths are measured once (content is duplicated, so half is where it repeats); scrolling only moves them.
   let halves = [], queued = false;
   const measure = () => { halves = tracks.map((t) => t.children[t.children.length / 2]?.offsetLeft || 1); };
@@ -640,7 +641,9 @@ function flipModule() {
    MODULE: Magnetic button — add class="magnetic"
    ========================================================== */
 function magneticModule() {
-  if (reduceMotion) return;
+  // Only sites whose motion style is "magnetic" (or older pages without one); others lift or glow in CSS.
+  const hover = document.body.dataset.hover;
+  if (reduceMotion || (hover && hover !== "magnetic")) return;
   document.querySelectorAll(".magnetic").forEach((b) => {
     b.addEventListener("pointermove", (e) => {
       const r = b.getBoundingClientRect();

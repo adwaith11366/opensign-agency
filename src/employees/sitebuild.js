@@ -9,6 +9,7 @@ import { getLead, updateLead } from '../db/records.js';
 import { matchDishPhotos, pickPhotos, pickVideo } from '../photos/library.js';
 import { makeBrand } from './brand.js';
 import { makeLayout, profileFor, renderCinematic, templateHours } from './cinematic.js';
+import { pickMotion } from './motion.js';
 import { rng } from './brand.js';
 import { readPage } from './sitecheck.js';
 import { SITES_DIR, outreachLanguage, writeFile } from './common.js';
@@ -301,6 +302,8 @@ export async function buildCinematicSite(lead, opts = {}) {
     menuSample: !details.menu.length && !ownMenu.length,
     ownSite: own,
     layout: prev?.layout && !opts.newLook ? prev.layout : makeLayout(rng(`${seed}:layout`)),
+    // Its own motion style, fitting the business: kept on a rebuild, clearly different with a new look.
+    motion: prev?.motion && !opts.newLook ? prev.motion : pickMotion({ category: lead.category, seed: `${seed}:${lead.name}`, avoid: opts.newLook ? prev?.motion : null }),
     reviews: details.reviews,
     facts: { ...chatFacts(tags, details), ...(prev?.facts || {}) },
     photos: video?.poster ? { ...dish.photos, hero: { ...dish.photos.hero, shot1: { src: video.poster, focus: video.focus || [0.5, 0.5], steam: [0.5, 0.45] } } } : dish.photos,

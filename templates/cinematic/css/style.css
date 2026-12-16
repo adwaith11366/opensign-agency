@@ -429,3 +429,67 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 .nav.is-scrolled .nav__logo--img img { height: 36px; }
 .loader__brand img { display: block; height: 88px; width: auto; max-width: 70vw; object-fit: contain; margin: 0 auto; }
 @media (max-width: 760px) { .nav__logo--img img { height: 36px; } }
+
+/* ==========================================================
+   MODULE: Motion styles. Each site has its own (body data-reveal, data-title, data-photo, data-hover, data-tempo),
+   picked to fit the business. No attribute = the original style. All of it stops for reduced motion (bottom).
+   ========================================================== */
+/* How sections appear. */
+body[data-reveal="blur"] .reveal-up { transform: none; filter: blur(14px); transition: opacity 1.1s var(--ease), filter 1.1s var(--ease); }
+body[data-reveal="blur"] .reveal-up.is-in { filter: none; }
+body[data-reveal="blur"] .reveal-words .w > span { transform: none; opacity: 0; filter: blur(10px); transition: opacity .9s var(--ease), filter .9s var(--ease); transition-delay: calc(var(--i) * 45ms); }
+body[data-reveal="blur"] .reveal-words.is-in .w > span { opacity: 1; filter: none; }
+body[data-reveal="wipe"] .reveal-up { opacity: 1; transform: none; clip-path: inset(0 100% 0 0); transition: clip-path 1.15s var(--ease); }
+body[data-reveal="wipe"] .reveal-up.is-in { clip-path: inset(0 0 0 0); }
+body[data-reveal="wipe"] .reveal-words .w > span { transform: translateX(-105%); }
+body[data-reveal="wipe"] .reveal-words.is-in .w > span { transform: none; }
+body[data-reveal="scale"] .reveal-up { transform: translateY(18px) scale(.94); }
+body[data-reveal="scale"] .reveal-up.is-in { transform: none; }
+body[data-reveal="scale"] .reveal-words .w > span { transform: translateY(60%) scale(.7); opacity: 0; transition: transform 1s var(--ease), opacity 1s var(--ease); transition-delay: calc(var(--i) * 45ms); }
+body[data-reveal="scale"] .reveal-words.is-in .w > span { transform: none; opacity: 1; }
+
+/* The opening title: variations on the letter intro in sections.css ("letters" is that intro as it is;
+   "glitch" adds the glitch). "sweep": the letters fade in, then a soft light passes over them now and then.
+   "focus": the letters grow out of a blur into sharp text. */
+body[data-title="sweep"] .hero__title .char { transform: none; filter: none; transition: opacity 1.2s; transition-delay: calc(var(--i) * 40ms + 200ms); }
+body[data-title="sweep"].is-loaded .hero__title .char { animation: char-light 7s ease-in-out infinite; animation-delay: calc(var(--i) * 70ms + 2.2s); }
+@keyframes char-light {
+  0%, 14%, 100% { color: inherit; text-shadow: none; }
+  6% { color: color-mix(in srgb, var(--accent) 45%, #fff); text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 60%, transparent); }
+}
+body[data-title="focus"] .hero__title .char { transform: scale(1.35); filter: blur(22px); transition: transform 1.8s var(--ease), opacity 1.4s, filter 1.6s var(--ease); transition-delay: calc(var(--i) * 30ms + 250ms); }
+body[data-title="focus"].is-loaded .hero__title .char { transform: none; filter: none; opacity: 1; }
+
+/* How photos come in. */
+body[data-photo="zoom"] .photo-reveal { clip-path: inset(0 0 0 0 round var(--radius)); opacity: 0; transition: opacity 1.4s var(--ease); }
+body[data-photo="zoom"] .photo-reveal img { transform: translateY(var(--py, 0px)) scale(1.45); transition: transform 2.4s var(--ease); }
+body[data-photo="zoom"] .photo-reveal.is-in { opacity: 1; }
+body[data-photo="zoom"] .photo-reveal.is-in img { transform: translateY(var(--py, 0px)) scale(1); }
+body[data-photo="slide"] .photo-reveal { clip-path: inset(0 0 0 100% round var(--radius)); }
+body[data-photo="slide"] .photo-reveal.is-in { clip-path: inset(0 0 0 0 round var(--radius)); }
+body[data-photo="iris"] .photo-reveal { clip-path: circle(0% at 50% 55%); transition: clip-path 1.8s var(--ease); }
+body[data-photo="iris"] .photo-reveal.is-in { clip-path: circle(80% at 50% 50%); }
+
+/* How buttons answer the cursor ("magnetic" is in main.js). Only where there is a mouse. */
+@media (hover: hover) {
+  body[data-hover="lift"] .btn { transition: transform .35s var(--ease), box-shadow .35s var(--ease), background .3s; }
+  body[data-hover="lift"] .btn:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(0, 0, 0, .28); }
+  body[data-hover="glow"] .btn { transition: box-shadow .4s var(--ease), background .3s; }
+  body[data-hover="glow"] .btn:hover { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 25%, transparent), 0 10px 34px color-mix(in srgb, var(--accent) 45%, transparent); }
+}
+
+/* Tempo: calm sites move slower, lively ones quicker (the marquee follows in main.js). */
+body[data-tempo="calm"] .reveal-up, body[data-tempo="calm"] .reveal-words .w > span { transition-duration: 1.45s; }
+body[data-tempo="calm"] .photo-reveal { transition-duration: 2.2s; }
+body[data-tempo="calm"] .photo-reveal img { transition-duration: 2.8s; }
+body[data-tempo="lively"] .reveal-up, body[data-tempo="lively"] .reveal-words .w > span { transition-duration: .7s; }
+body[data-tempo="lively"] .photo-reveal { transition-duration: 1.1s; }
+body[data-tempo="lively"] .photo-reveal img { transition-duration: 1.4s; }
+
+/* Reduced motion: every style shows its finished state at once. */
+@media (prefers-reduced-motion: reduce) {
+  body[data-reveal] .reveal-up, body[data-reveal] .reveal-words .w > span { opacity: 1; transform: none; filter: none; clip-path: none; }
+  body[data-photo] .photo-reveal { opacity: 1; clip-path: none; }
+  body[data-photo] .photo-reveal img { transform: translateY(var(--py, 0px)); }
+  body[data-title] .hero__title .char { opacity: 1; transform: none; filter: none; animation: none; }
+}
