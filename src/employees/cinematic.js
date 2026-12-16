@@ -4,6 +4,7 @@
 
 import { fontsUrl } from './brand.js';
 import { agencyHost, demoGuard } from './watermark.js';
+import { auditPhotos } from '../photos/audit.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '');
@@ -93,6 +94,8 @@ const img = (src, w) => (!src ? '' : /^https:\/\/images\.unsplash\.com\//.test(s
 
 /** The whole page. */
 export function renderCinematic(spec) {
+  // Every labelled picture is checked against its label before the page is drawn (see photos/audit.js).
+  spec = auditPhotos(spec).spec;
   const { business: b, brand, copy: c, photos: p } = spec;
   const prof = { ...profileFor(b.category), ...(spec.profile || {}) };
   const L = { ...prof.labels, ...(spec.labels || {}) };

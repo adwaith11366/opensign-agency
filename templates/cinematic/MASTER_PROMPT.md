@@ -183,6 +183,24 @@ These values are what makes the reference feel expensive. Keep them unless the b
 - Copy is specific: "Steeped 18 hours" beats "Delicious cold brew".
 - Prices align, times never wrap, and the menu reads like a printed menu.
 
+#### Photo rule: every picture shows what its label says
+
+This is checked on every site, every time, and a site is not finished until it passes.
+
+- Each favourite card shows the dish or service it is called: "Hearty Burgers" shows burgers, "Artisan Coffee" shows
+  coffee, "Balayage colour" shows hair colouring. Never a dining room, a kitchen, a chef or another dish in its place.
+- Each menu item with a photo shows what it is called. The item's name decides, then its description, then its
+  section. A drink "that pairs well with our pasta" is a drink.
+- Name favourites as real, photographable dishes or services, so the right photo can be found. A vague name
+  ("Chef's choice", "Our specials") keeps a general photo; avoid it on the four cards.
+- The business's own photos always win, matched by the name they were uploaded under.
+- No photo is used twice on one page.
+- If there is no real photo of something (it isn't in the library and the business hasn't uploaded one), ask the
+  client for one before showing it. Never fill the gap with an unrelated picture.
+- The agency checks this automatically (`src/photos/audit.js`): before any page is drawn, a picture that does not
+  show its label is replaced with the right one, and at every start-up all existing sites are checked again. The
+  check is the safety net; choosing the right photo in the first place is still the job.
+
 #### Chatbot
 
 The chatbot in `js/chatbot.js` runs entirely in the browser, with no AI model and no API key. Adapt it for each business:
@@ -215,6 +233,8 @@ Run the site locally and go through every item. Fix and recheck until all pass.
 - No leftover reference content (run the search from Phase 4).
 - Reduced motion: with the OS setting on, the page is still complete and readable.
 - Every photo has a recorded source and licence in `business.json`.
+- Photo rule: go through the four favourite cards and every menu photo, desktop and phone. Each one shows exactly what
+  its label says (see "Photo rule" above). One wrong picture means the site is not done.
 - Clear any test bookings from localStorage (`halden_reservations` key, or the renamed key) before taking screenshots.
 - Run `node tools/screenshots.mjs` and compare your 22 screenshots side by side with the reference set.
 

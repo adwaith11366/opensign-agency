@@ -9,6 +9,7 @@ import { addOutput, editOutput, getLead, getOutput, setOutputStatus, updateLead 
 import { PAIRINGS, contrast, fitColour, makeBrand } from '../employees/brand.js';
 import { hasPhotoFor } from '../photos/dishes.js';
 import { mediaSrc } from '../photos/library.js';
+import { auditPhotos } from '../photos/audit.js';
 import { DEFAULT_ORDER, SECTION_NAMES, renderCinematic } from '../employees/cinematic.js';
 import { SITES_DIR, outreachLanguage, writeFile } from '../employees/common.js';
 import { withoutKit } from '../employees/kit.js';
@@ -241,7 +242,12 @@ export async function buildWorkspace(task) {
       col.onAccent = contrast('#ffffff', col.accent) >= contrast('#111111', col.accent) ? '#ffffff' : '#111111';
     }
     // The photos the site had before any of the business's own: kept from the last build unless new ones were picked.
-    if (prev?.libraryPhotos) { spec.libraryPhotos = prev.libraryPhotos; if ('libraryVideo' in prev) spec.libraryVideo = prev.libraryVideo; }
+    // The photos the site had before any of the business's own. New wording brings new favourites, so their
+    // pictures come from this build (matched to the new names), never from the old base.
+    if (prev?.libraryPhotos) {
+      spec.libraryPhotos = { ...prev.libraryPhotos, signatures: (spec.photos?.signatures || []).map((x, i) => (String(x).startsWith('/media/') ? prev.libraryPhotos.signatures?.[i] ?? x : x)) };
+      if ('libraryVideo' in prev) spec.libraryVideo = prev.libraryVideo;
+    }
     placeOwnPhotos(spec, w.materials);
     const own = ownPhotoList(w.materials);
     const p = spec.photos;
@@ -292,6 +298,7 @@ export async function buildWorkspace(task) {
 
 /** The QR menu page from a site's spec. */
 export function menuPage(spec, w, demo = true) {
+  spec = auditPhotos(spec).spec;
   const cover = w?.materials?.find((m) => ['interior', 'exterior', 'hero'].includes(m.role))?.src || spec.photos?.hero?.shot1?.src || null;
   return renderMenuPage({ slug: spec.slug, demo, ordering: spec.ordering, business: spec.business, brand: spec.brand, cover, menu: spec.menu, labels: { ...spec.labels, tagline: spec.copy?.heroSub } });
 }

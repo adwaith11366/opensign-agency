@@ -4,6 +4,7 @@ import './src/lib/env.js';
 import { restoreFiles } from './src/employees/common.js';
 import { upgradeMediaAddresses } from './src/photos/library.js';
 import { purgeOldBookings } from './src/workflow/bookings.js';
+import { checkAllSitePhotos } from './src/workflow/photocheck.js';
 import { createApp } from './src/server/app.js';
 import { startWorker } from './src/workflow/worker.js';
 import { maybeSendScheduledBrief } from './src/reports/brief-service.js';
@@ -18,6 +19,8 @@ const upgraded = upgradeMediaAddresses();
 if (upgraded) console.log(`Moved ${upgraded} page(s) to private photo addresses`);
 const restored = restoreFiles();
 if (restored) console.log(`Restored ${restored} stored file(s)`);
+// The photo check over every site made before it existed: a picture that does not show its label is replaced.
+try { for (const d of checkAllSitePhotos()) console.log(`Photo check: ${d.slug}: ${d.fixed.join(', ')}`); } catch (err) { console.error('[photo check]', err.message); }
 const app = createApp();
 
 // Only this PC can connect directly; the public reaches it through the tunnel.
