@@ -27,7 +27,7 @@ decided, what is next, and what the Boss still has to decide or set up.
 
 | Commit | What |
 | --- | --- |
-| (latest) | Workflow polish: "Hold (demo mode)" button and a "Held, ready" mark in Approvals; a Ready to launch page (each business, what is ready, what is missing); Send all approved after going live, at a steady pace within the daily limit, with Stop; every send to a business is confirmed twice (a yes, then typing SEND); going live checks the Gmail script and, if it is in test mode, asks twice more (typing TEST MODE) |
+| 7e15f16 | Workflow polish: "Hold (demo mode)" button and a "Held, ready" mark in Approvals; a Ready to launch page (each business, what is ready, what is missing); Send all approved after going live, at a steady pace within the daily limit, with Stop; every send to a business is confirmed twice (a yes, then typing SEND); going live checks the Gmail script and, if it is in test mode, asks twice more (typing TEST MODE) |
 | 20d0cdb | All of Latvia: Andris searches any Latvian town by name, Riga's districts, or the whole country town by town (largest first); each business keeps its own town; the Leads page filters by town |
 | 5e7d54f | Plans and payment, a first version without a payment provider: Starter €10.99, Pro €24.99, Business €59.99 a month and a one-time project by quote; the Boss confirms plans and writes quotes |
 | 03e55ff | Clients change their own password |
