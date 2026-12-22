@@ -560,6 +560,8 @@
   async function viewApprovals(params) {
     const [drafts, approved, sys] = await Promise.all([api('/api/outputs?status=draft'), api('/api/outputs?status=approved'), api('/api/system')]);
     const mail = sys.mail || {};
+    const demo = sys.demoMode;
+    const sendLabel = (o) => (o.queued ? 'In the send queue' : demo ? (o.held ? 'Held again (demo mode)' : 'Hold (demo mode)') : mail.live ? `Send to ${esc(o.send_to)}` : 'Send test to me');
     const canMail = mail.configured && typeof mail.live === 'boolean';
     const waiting = approved.filter((o) => o.kind === 'outreach' || o.kind === 'post' || o.kind === 'reply' || o.kind === 'demo_message' || o.kind === 'finished_message' || o.kind === 'message');
     const item = (o, mode) => `<div class="approval" data-o="${o.id}">
@@ -569,7 +571,7 @@
       ${o.body ? `<pre class="out">${esc(o.body)}</pre>` : ''}
       <div class="actions">${mode === 'draft'
         ? `<button class="btn good" data-a="approve">Approve</button><button class="btn danger" data-a="reject">Send back</button>${o.body ? `<button class="btn" data-copy>Copy text</button>` : ''}`
-        : `${canMail && o.send_to ? `<button class="btn primary" data-send>${mail.live ? `Send to ${esc(o.send_to)}` : 'Send test to me'}</button>` : ''}<button class="btn" data-copy>Copy text</button><button class="btn${canMail && o.send_to ? '' : ' primary'}" data-a="${o.kind === 'post' ? 'mark_published' : 'mark_sent'}">${o.kind === 'post' ? 'I published it' : 'I sent it'}</button>`}</div>
+        : `${o.held && demo ? '<span class="badge s-Completed" style="align-self:center">Held, ready to send when you go live</span>' : ''}${canMail && o.send_to ? `<button class="btn primary" data-send ${o.queued ? 'disabled' : ''}>${sendLabel(o)}</button>` : ''}<button class="btn" data-copy>Copy text</button><button class="btn${canMail && o.send_to ? '' : ' primary'}" data-a="${o.kind === 'post' ? 'mark_published' : 'mark_sent'}">${o.kind === 'post' ? 'I published it' : 'I sent it'}</button>`}</div>
     </div>`;
     $view.innerHTML = `
       <div class="page-head"><div><h1>Approvals</h1><p>Nothing reaches a business owner until you approve it. Approving a brand kit starts the site build; approving a demo site starts the chatbot.</p></div></div>
@@ -595,10 +597,20 @@
       }));
       const s = card.querySelector('[data-send]');
       if (s) s.onclick = async () => {
-        if (!confirm(mail.live ? `Send this email to ${o.send_to} now? It can't be undone.` : 'Send a test copy to your own inbox?')) return;
+        // Demo mode: held, nothing goes out. Live: asked twice, the second time by typing SEND.
+        let confirmWord;
+        if (demo) {
+          if (!confirm(`Hold this email for ${o.send_to}?\n\nDemo mode is on: nothing is sent. It stays approved and ready to send when you go live.`)) return;
+        } else {
+          if (!confirm(mail.live ? `Send this email to ${o.send_to}?` : 'Send a test copy to your own inbox?')) return;
+          confirmWord = prompt(mail.live ? `Second check. This goes to ${o.send_to} now and can't be undone.\n\nType SEND to send it.` : 'Second check. Type SEND to send the test copy to your inbox.');
+          if (confirmWord === null) return;
+          if (confirmWord.trim().toUpperCase() !== 'SEND') { toast('Not sent: you did not type SEND.'); return; }
+          confirmWord = 'SEND';
+        }
         s.disabled = true;
         try {
-          const r = await api(`/api/outputs/${id}/send`, { method: 'POST' });
+          const r = await api(`/api/outputs/${id}/send`, { method: 'POST', body: confirmWord ? { confirm: confirmWord } : {} });
           toast(r.held ? `Held: demo mode is on, nothing went to ${r.to}` : r.test ? 'Test sent to your inbox' : `Sent to ${r.to}`);
           viewApprovals(params);
         } catch (err) { toast(err.message); s.disabled = false; }
@@ -606,6 +618,55 @@
       const c = card.querySelector('[data-copy]');
       if (c) c.onclick = () => navigator.clipboard.writeText(o.body || '').then(() => toast('Copied'));
     });
+  }
+
+  // ---------- Ready to launch ----------
+  // Everything prepared for each business while in demo mode; once live, Send all approved (asked twice).
+  const STATE = { none: ['Not written', 's-Blocked'], waiting: ['Waiting for approval', 's-Queued'], approved: ['Approved', 's-Completed'], held: ['Held, ready', 's-Completed'], queued: ['In the send queue', 's-Running'], sent: ['Sent', 's-Completed'] };
+  const pill = (state) => { const [t, c] = STATE[state] || [state, 's-Queued']; return `<span class="badge ${c}">${esc(t)}</span>`; };
+  async function viewLaunch() {
+    const r = await api('/api/launch');
+    const q = r.queue;
+    const m = r.mail || {};
+    $view.innerHTML = `
+      <div class="page-head"><div><h1>Ready to launch</h1><p>Everything the agency has prepared for each business: demo website, chatbot, first email and follow-up. Green rows are ready to send when you go live.</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${r.demoMode ? '<span class="badge s-Queued" style="align-self:center">Demo mode: nothing is sent</span>' : `<button class="btn primary" id="send-all">Send all approved</button>`}${q.queued ? '<button class="btn danger" id="stop-all">Stop sending</button>' : ''}</div></div>
+      <div class="grid g4" style="margin-bottom:14px">
+        <div class="panel"><div class="small muted">Ready</div><div style="font-size:28px;font-weight:700">${r.totals.ready}</div></div>
+        <div class="panel"><div class="small muted">Waiting for you</div><div style="font-size:28px;font-weight:700">${r.totals.waiting}</div></div>
+        <div class="panel"><div class="small muted">Sent with Send all</div><div style="font-size:28px;font-weight:700">${q.sent}</div></div>
+        <div class="panel"><div class="small muted">In the queue</div><div style="font-size:28px;font-weight:700">${q.queued}</div>${q.waitingForTomorrow ? '<div class="small muted">Daily limit reached: the rest goes tomorrow.</div>' : ''}</div>
+      </div>
+      ${m.configured && m.live === false ? '<div class="notice"><b>Gmail script in test mode:</b> emails to businesses would go to your own inbox. Set LIVE = true in the script before sending.</div>' : ''}
+      ${q.notes.length ? `<div class="notice">Not sent: ${q.notes.map((n) => `${esc(n.title)} (${esc(n.note || n.status)})`).join('; ')}</div>` : ''}
+      <div class="panel" style="overflow:auto"><table class="list"><thead><tr><th>Business</th><th>Town</th><th>Demo website</th><th>Chatbot</th><th>First email</th><th>Follow-up</th><th>Goes to</th><th>Status</th></tr></thead><tbody>
+        ${r.rows.map((x) => `<tr>
+          <td><b>${esc(x.lead.name)}</b></td><td>${esc(x.lead.city || 'Rīga')}</td>
+          <td>${x.site ? `${pill(['approved', 'published'].includes(x.site.status) ? 'approved' : 'waiting')} ${x.site.path ? link(x.site.path, 'Open') : ''}` : pill('none')}</td>
+          <td>${x.chatbot ? pill(x.chatbot === 'draft' ? 'waiting' : 'approved') : '<span class="muted small">none</span>'}</td>
+          <td>${pill(x.first?.state || 'none')}</td>
+          <td>${x.followup ? pill(x.followup.state) : '<span class="muted small">later</span>'}</td>
+          <td class="small">${esc(x.to || '')}</td>
+          <td>${x.ready ? '<span class="badge s-Completed">Ready</span>' : `<span class="small bad">${esc(x.missing.join('; '))}</span> <a href="#approvals" class="small">Fix</a>`}</td>
+        </tr>`).join('') || '<tr><td colspan="8" class="muted">Nothing prepared yet. Assign Andris a search on the Leads page.</td></tr>'}
+      </tbody></table></div>`;
+    const all = document.getElementById('send-all');
+    if (all) all.onclick = async () => {
+      const list = await api('/api/launch/sendable');
+      if (!list.length) { toast('There are no approved emails to send.'); return; }
+      const lines = list.slice(0, 25).map((x) => `- ${x.title} → ${x.to}`).join('\n') + (list.length > 25 ? `\n…and ${list.length - 25} more` : '');
+      if (!confirm(`Send ${list.length} approved email(s) to businesses?\n\n${lines}\n\nThey go out one by one within your daily limit; what does not fit today goes tomorrow.`)) return;
+      const word = prompt(`Second check. ${list.length} email(s) will go to real businesses and can't be taken back.\n\nType SEND to start.`);
+      if (word === null) return;
+      if (word.trim().toUpperCase() !== 'SEND') { toast('Nothing sent: you did not type SEND.'); return; }
+      try { await api('/api/launch/send-all', { method: 'POST', body: { confirm: 'SEND', count: list.length } }); toast(`Sending ${list.length} email(s)`); viewLaunch(); } catch (err) { toast(err.message); }
+    };
+    const stop = document.getElementById('stop-all');
+    if (stop) stop.onclick = async () => {
+      if (!confirm('Stop sending? Emails not sent yet stay approved.')) return;
+      const s = await api('/api/launch/stop', { method: 'POST' });
+      toast(`Stopped: ${s.stopped} email(s) not sent`); viewLaunch();
+    };
   }
 
   // ---------- Settings ----------
@@ -656,18 +717,38 @@
       const held = sys.demoMode ? await api('/api/held-emails') : [];
       const owner = sys.role === 'boss';
       const el = document.getElementById('demo-panel');
+      const m = sys.mail || {};
+      const gmailLine = !m.configured ? '<p class="small muted">Gmail script: not set up.</p>'
+        : m.problem ? `<p class="small bad">Gmail script: ${esc(m.problem)}</p>`
+        : m.live ? `<p class="small">Gmail script: <b>live</b>, sends to businesses (${m.sentToday ?? 0} of ${m.limit ?? '?'} emails used today).</p>`
+        : '<p class="small bad">Gmail script: <b>test mode</b> (LIVE = false). Emails to businesses would go to your own inbox. Set LIVE = true in the script before going live.</p>';
       el.innerHTML = `<h2>Demo mode</h2>
         ${sys.demoMode
           ? `<p><b>On.</b> Everything works, but nothing is sent to businesses or guests: approved emails, client logins and booking emails are held and listed below. Your daily brief still comes to you.</p>
              ${owner ? (sys.demoForced ? '<p class="small muted">Kept on by DEMO_MODE=on on the server.</p>' : '<button class="btn primary" id="go-live">Start the agency live</button>') : '<p class="small muted">Only the owner can switch the agency to live.</p>'}
              <h3 style="margin:14px 0 6px">Held emails (${held.length})</h3>
              <div style="max-height:240px;overflow:auto">${held.slice(0, 50).map((h) => `<div class="small" style="padding:5px 0;border-bottom:1px solid var(--line, #eef1f5)"><b>${esc(h.subject)}</b><div class="muted">to ${esc(h.to_addr)} · ${fmt(h.created_at)}</div></div>`).join('') || '<p class="muted small">None yet.</p>'}</div>`
-          : `<p><b>Live.</b> Approved emails, client logins and booking emails go out for real.</p>${owner ? '<button class="btn" id="go-demo">Back to demo mode</button>' : ''}`}`;
+          : `<p><b>Live.</b> Approved emails, client logins and booking emails go out for real.</p>${owner ? '<button class="btn" id="go-demo">Back to demo mode</button>' : ''}`}
+        ${gmailLine}`;
       const live = document.getElementById('go-live');
       if (live) live.onclick = async () => {
-        const pw = prompt('Start the agency live? From now on approved emails, client logins and booking emails go out for real.\n\nType your password to confirm.');
+        // Asked twice: a yes, then the password. If the Gmail script is still in test mode, asked twice more.
+        if (!confirm('Start the agency live?\n\nFrom now on client logins and booking emails go out for real. Approved emails to businesses still wait for you: each is sent only after you confirm it twice, or with Send all approved on the Ready to launch page.')) return;
+        const pw = prompt('Second check. Type your password to go live.');
         if (!pw) return;
-        try { await api('/api/demo-mode', { method: 'POST', body: { on: false, password: pw } }); toast('The agency is live'); drawDemo(); drawModeBar(); } catch (err) { toast(err.message); }
+        const go = async (extra = {}) => {
+          const r = await fetch('/api/demo-mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false, password: pw, ...extra }) });
+          const body = await r.json().catch(() => ({}));
+          if (r.status === 409 && body.warning === 'gmail_test_mode') {
+            if (!confirm(`Warning: ${body.error}\n\nGo live anyway?`)) { toast('Still in demo mode.'); return; }
+            const word = prompt('Second check. Emails to businesses would go to your own inbox until you change the script.\n\nType TEST MODE to go live anyway.');
+            if (!word || word.trim().toUpperCase() !== 'TEST MODE') { toast('Still in demo mode.'); return; }
+            return go({ acceptTestMode: 'TEST MODE' });
+          }
+          if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+          toast('The agency is live'); drawDemo(); drawModeBar();
+        };
+        try { await go(); } catch (err) { toast(err.message); }
       };
       const back = document.getElementById('go-demo');
       if (back) back.onclick = async () => { try { await api('/api/demo-mode', { method: 'POST', body: { on: true } }); toast('Back in demo mode'); drawDemo(); drawModeBar(); } catch (err) { toast(err.message); } };
@@ -732,7 +813,7 @@
   }
 
   // ---------- router ----------
-  const VIEWS = { ...window.agencyPages({ $view, $modal, api, esc, fmt, badge, link, toast, live, parseHash, openTask, loadCounts }), overview: viewOverview, board: viewBoard, assign: viewAssign, reports: viewReports, chat: viewChat, leads: viewLeads, bookings: viewBookings, approvals: viewApprovals, settings: viewSettings };
+  const VIEWS = { ...window.agencyPages({ $view, $modal, api, esc, fmt, badge, link, toast, live, parseHash, openTask, loadCounts }), overview: viewOverview, board: viewBoard, assign: viewAssign, reports: viewReports, chat: viewChat, leads: viewLeads, bookings: viewBookings, approvals: viewApprovals, launch: viewLaunch, settings: viewSettings };
   async function route() {
     clearInterval(refreshTimer);
     destroyCharts();

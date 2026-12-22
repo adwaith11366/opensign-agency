@@ -9,6 +9,7 @@ import { createApp } from './src/server/app.js';
 import { startWorker } from './src/workflow/worker.js';
 import { maybeSendScheduledBrief } from './src/reports/brief-service.js';
 import { collectReplies, refreshMailStatus } from './src/workflow/mailbox.js';
+import { processQueue } from './src/workflow/launch.js';
 import { syncTabs } from './src/ledger/tabs.js';
 import { retryUnsynced } from './src/ledger/sync.js';
 import { aiProblem, MODEL, refreshAiStatus } from './src/ai/index.js';
@@ -46,6 +47,10 @@ app.listen(port, process.env.HOST || '127.0.0.1', async () => {
   const runMail = () => mail().catch((err) => console.error('[mail]', err.message));
   runMail();
   setInterval(runMail, 600000);
+  // Send all approved: picks up after a restart, and the next day once a daily limit was reached.
+  const queue = () => processQueue().then((n) => n && console.log(`[launch] sent ${n} approved email(s)`)).catch((err) => console.error('[launch]', err.message));
+  queue();
+  setInterval(queue, 300000);
   // Once a minute: daily brief when it's due, and re-send any ledger rows that failed to sync.
   setInterval(() => {
     maybeSendScheduledBrief().catch((err) => console.error('[brief]', err));

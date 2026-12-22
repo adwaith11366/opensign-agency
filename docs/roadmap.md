@@ -27,6 +27,7 @@ decided, what is next, and what the Boss still has to decide or set up.
 
 | Commit | What |
 | --- | --- |
+| (latest) | Workflow polish: "Hold (demo mode)" button and a "Held, ready" mark in Approvals; a Ready to launch page (each business, what is ready, what is missing); Send all approved after going live, at a steady pace within the daily limit, with Stop; every send to a business is confirmed twice (a yes, then typing SEND); going live checks the Gmail script and, if it is in test mode, asks twice more (typing TEST MODE) |
 | 20d0cdb | All of Latvia: Andris searches any Latvian town by name, Riga's districts, or the whole country town by town (largest first); each business keeps its own town; the Leads page filters by town |
 | 5e7d54f | Plans and payment, a first version without a payment provider: Starter €10.99, Pro €24.99, Business €59.99 a month and a one-time project by quote; the Boss confirms plans and writes quotes |
 | 03e55ff | Clients change their own password |
@@ -48,7 +49,7 @@ decided, what is next, and what the Boss still has to decide or set up.
 
 ## Where we stopped (22 December 2026)
 
-All of Latvia is done (see the table above). Other countries were discussed and parked for later: Spain,
+All of Latvia and the workflow polish are done (see the table above). Other countries were discussed and parked for later: Spain,
 India (Kerala first), Dubai and Qatar. What they need, from the 22 December discussion: places per country,
 each business's own language, currency (€, ₹, AED, QAR) and time zone (bookings use local time), photo sets
 for local food (dosa, appam, biryani, paella, tapas, mandi, kunafa, karak tea), a check of cold-email rules in

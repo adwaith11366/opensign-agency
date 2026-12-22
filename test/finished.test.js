@@ -73,7 +73,7 @@ test('publishing again does not leave two; it goes out only after approve and se
   const r = await fetch(`${base}/api/outputs/${m.id}/send`, { method: 'POST', headers: { cookie: boss } });
   assert.equal(r.status, 400, 'not before it is approved');
   await api(`/api/outputs/${m.id}/decide`, { action: 'approve' });
-  await api(`/api/outputs/${m.id}/send`, {});
+  await api(`/api/outputs/${m.id}/send`, { confirm: 'SEND' });
   assert.equal(sent.at(-1).to, 'laura@laristita.lv');
   assert.match(sent.at(-1).subject, /Your website is finished/);
   assert.equal(getOutput(m.id).status, 'sent');

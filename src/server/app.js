@@ -6,6 +6,8 @@ import { FreshError, freshPreview, rewriteLedger, startFresh } from '../workflow
 import { ResetError, resetPreview, resetWorkspace } from '../workflow/reset.js';
 import { draftFinishedMessage } from '../workflow/finished.js';
 import { TOWNS } from '../employees/places.js';
+import { mailScriptConfigured } from '../bridges/email.js';
+import { LaunchError, readiness, sendable, startSendAll, stopSendAll } from '../workflow/launch.js';
 import { DISTRICTS } from '../employees/andris.js';
 import { PlanError, plansOf, setPlan, writeQuote } from '../workflow/plans.js';
 import { BookingError, bookingById, bookingForGuest, bookingForRestaurant, createBooking, decideBooking, guestCancel, listAllBookings, niceDate, siteFor, slotsFor, today as bookingsToday } from '../workflow/bookings.js';
@@ -46,7 +48,10 @@ export const LEAD_STATUSES = ['New', 'Preparing', 'Draft ready', 'Approved to se
 function withRecipient(o) {
   if (!SENDABLE.includes(o.kind)) return o;
   const { to, why } = recipientFor(o);
-  return { ...o, send_to: to, send_problem: why };
+  // Held: approved and kept back in demo mode (a test copy only). Queued: waiting in Send all approved.
+  const held = o.status === 'approved' && Boolean(db.prepare('SELECT 1 FROM sent_messages WHERE output_id = ? AND test = 1').get(o.id));
+  const queued = Boolean(db.prepare("SELECT 1 FROM send_queue WHERE output_id = ? AND status = 'queued'").get(o.id));
+  return { ...o, send_to: to, send_problem: why, held, queued };
 }
 
 const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -324,10 +329,16 @@ export function createApp() {
 
   // Demo mode, the guest login, and the emails demo mode held back.
   // Only the owner, typing their password again, can turn demo mode off and start the agency live.
-  app.post('/api/demo-mode', wrap((req, res) => {
+  app.post('/api/demo-mode', wrap(async (req, res) => {
     if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'Only the owner can change this.' });
     const on = Boolean(req.body?.on);
     if (!on && !checkCredentials(String(sessionUser(req) || ''), String(req.body?.password || ''))) return res.status(401).json({ error: 'That is not your password. The agency stays in demo mode.' });
+    // Before going live: is the Gmail script live too? If it is still in test mode, the Boss must accept that twice.
+    if (!on && mailScriptConfigured()) {
+      await refreshMailStatus().catch(() => {});
+      const m = mailStatus();
+      if (m.live === false && req.body?.acceptTestMode !== 'TEST MODE') return res.status(409).json({ warning: 'gmail_test_mode', error: 'Your Gmail script is still in test mode (LIVE = false): approved emails would go to you, not to the businesses. Set LIVE = true in the script first, or go live anyway to test.' });
+    }
     try { res.json({ on: setDemoMode(on) }); } catch (err) { res.status(400).json({ error: err.message }); }
   }));
   app.get('/api/held-emails', wrap((req, res) => res.json(heldEmails())));
@@ -345,6 +356,14 @@ export function createApp() {
     issueClientCookie(res, a.id, req.secure, true);
     res.json({ ok: true, url: '/client' });
   }));
+  // Ready to launch: what is prepared for each business. Send all approved: live only, owner only, confirmed twice.
+  app.get('/api/launch', wrap((req, res) => res.json(readiness())));
+  app.get('/api/launch/sendable', wrap((req, res) => res.json(sendable())));
+  app.post('/api/launch/send-all', wrap((req, res) => {
+    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'Only the owner can send.' });
+    try { res.json(startSendAll(req.body || {})); } catch (err) { if (err instanceof LaunchError) return res.status(400).json({ error: err.message }); throw err; }
+  }));
+  app.post('/api/launch/stop', wrap((req, res) => res.json(stopSendAll())));
   // Where Andris can search: Riga's districts, Latvia's main towns (any other town can be typed), all of Latvia.
   app.get('/api/places', (req, res) => res.json({ districts: Object.keys(DISTRICTS), towns: TOWNS.map((t) => t[0]).filter((t) => t !== 'Rīga') }));
   app.get('/api/system', wrap(async (req, res) => {
@@ -583,6 +602,8 @@ export function createApp() {
     try { res.json({ title, problem: tabsProblem(), ...(await sheets.readTab(title)) }); } catch (err) { res.status(502).json({ error: `Google Sheets: ${err.message}` }); }
   }));
   app.post('/api/outputs/:id/send', wrap(async (req, res) => {
+    // Live, an email to a business goes out only after the Boss confirmed twice (the second time by typing SEND).
+    if (!isDemoMode() && req.body?.confirm !== 'SEND') return res.status(400).json({ error: 'Confirm twice before sending: type SEND the second time.' });
     const r = await sendOutput(Number(req.params.id));
     refreshMailStatus().catch(() => {});
     res.json(r);
