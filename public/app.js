@@ -271,7 +271,7 @@
         <label for="agent">Employee</label>
         <select id="agent" required>${EMPLOYEES.map((e) => `<option value="${esc(e.name)}">${esc(e.name)}, ${esc(e.title)}</option>`).join('')}</select>
         <label for="title">Title</label>
-        <input type="text" id="title" required style="width:100%" placeholder="Find 20 cafes in Old Riga with no website">
+        <input type="text" id="title" required style="width:100%" placeholder="Find 20 cafes in Liepāja with no website (or in Old Riga, or all over Latvia)">
         <label for="desc">Description</label>
         <textarea id="desc" placeholder="Details, links, a client's reply to process..."></textarea>
         <div class="grid g2"><div><label for="priority">Priority</label><select id="priority" style="width:100%">${PRIORITIES.map((p) => `<option ${p === 'Medium' ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
@@ -281,7 +281,7 @@
       <div class="panel"><h2>What each employee does with a task</h2>
         <ul class="small" style="line-height:1.7;padding-left:18px">
           <li><b>Mara</b> splits a request into tasks for the right people. Title "Daily brief" sends the email now.</li>
-          <li><b>Andris</b> finds Riga businesses that need a website: name the type, district and number. Each one then gets an email, a message and a demo website (add "list only" to skip that).</li>
+          <li><b>Andris</b> finds businesses in Latvia that need a website: name the type, the place (a Riga district, any town, or "all over Latvia") and the number. Each one then gets an email, a message and a demo website (add "list only" to skip that).</li>
           <li><b>Elina</b> drafts first-contact messages for new leads, or posts for LinkedIn, Instagram, Facebook.</li>
           <li><b>Janis</b> reads a client's reply pasted into the description, drafts our answer, writes the brief.</li>
           <li><b>Liva</b> makes a brand kit: colours, fonts, two logo concepts.</li>
@@ -439,11 +439,12 @@
   async function viewLeads(params) {
     const task = params.get('task') || '';
     let leads = await api(`/api/leads${task ? `?task=${encodeURIComponent(task)}` : ''}`);
-    const state = { q: '', need: '', score: '', category: '', show: 'open' };
+    const places = await api('/api/places').catch(() => ({ districts: [], towns: [] }));
+    const state = { q: '', need: '', score: '', category: '', city: '', show: 'open' };
     const uniq = (k) => [...new Set(leads.map((l) => l[k]).filter(Boolean))].sort();
     const shown = () => leads
       .filter((l) => (state.show === 'all' ? true : state.show === 'closed' ? CLOSED.includes(l.status) : !CLOSED.includes(l.status)))
-      .filter((l) => (!state.need || (l.need || 'Not checked yet') === state.need) && (!state.score || l.score === state.score) && (!state.category || l.category === state.category))
+      .filter((l) => (!state.need || (l.need || 'Not checked yet') === state.need) && (!state.score || l.score === state.score) && (!state.category || l.category === state.category) && (!state.city || (l.city || 'Rīga') === state.city))
       .filter((l) => !state.q || [l.name, l.address, l.email, l.phone, l.category, l.evidence].join(' ').toLowerCase().includes(state.q.toLowerCase()))
       .sort((a, b) => ['High', 'Medium', 'Low'].indexOf(a.score || 'Low') - ['High', 'Medium', 'Low'].indexOf(b.score || 'Low') || b.id - a.id);
     const needs = [...new Set(leads.map((l) => l.need || 'Not checked yet'))].sort();
@@ -462,12 +463,12 @@
       }, 5000);
     };
     $view.innerHTML = `
-      <div class="page-head"><div><h1>Leads</h1><p>Real Riga businesses that seem to need a website or web app${task ? `, found in ${esc(task)} <a href="#leads">show all</a>` : ''}. "No website found" means our checks found none, so click Search before you contact anyone.</p></div>
+      <div class="page-head"><div><h1>Leads</h1><p>Real businesses in Latvia that seem to need a website or web app${task ? `, found in ${esc(task)} <a href="#leads">show all</a>` : ''}. "No website found" means our checks found none, so click Search before you contact anyone.</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="l-check">Check leads again</button><button class="btn" id="l-csv">Download CSV</button></div></div>
       <form class="panel toolbar" id="l-find" style="margin-bottom:14px"><b>Find more:</b>
         <input type="number" id="lf-n" min="1" max="100" value="20" style="width:80px;border:1px solid #cfd6e0;border-radius:8px;padding:8px" aria-label="How many">
         <input type="text" id="lf-what" placeholder="any kind, or for example: hair salons" style="min-width:230px" aria-label="Kind of business">
-        <select id="lf-where" aria-label="District"><option value="Riga">All Riga</option>${['Old Riga', 'Centrs', 'Agenskalns', 'Teika', 'Purvciems', 'Imanta', 'Mezaparks', 'Kengarags', 'Plavnieki', 'Ziepniekkalns', 'Avoti', 'Grizinkalns', 'Sarkandaugava', 'Tornakalns'].map((d) => `<option>${d}</option>`).join('')}</select>
+        <select id="lf-where" aria-label="Where"><optgroup label="Riga"><option value="Riga">All Riga</option>${places.districts.map((d) => `<option value="${esc(d)}">${esc(d)}, Riga</option>`).join('')}</optgroup><optgroup label="Latvia"><option value="all of Latvia">All of Latvia, town by town</option>${places.towns.map((t) => `<option>${esc(t)}</option>`).join('')}</optgroup></select>
         <label style="margin:0;font-weight:400"><input type="checkbox" id="lf-list"> list only</label> <button class="btn primary" type="submit">Find businesses</button></form>
       <div class="grid g4" style="margin-bottom:14px" id="l-tiles"></div>
       <div class="toolbar">
@@ -475,6 +476,7 @@
         <select id="l-need"><option value="">All needs</option>${needs.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
         <select id="l-score"><option value="">All priorities</option><option>High</option><option>Medium</option></select>
         <select id="l-category"><option value="">All kinds</option>${uniq('category').map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+        <select id="l-city"><option value="">All towns</option>${[...new Set(leads.map((l) => l.city || 'Rīga'))].sort().map((n) => `<option ${state.city === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
         <select id="l-show"><option value="open">Open leads</option><option value="closed">Closed leads</option><option value="all">All leads</option></select>
         <span class="muted small" id="l-count"></span></div>
       <div class="panel" style="padding:0;overflow:auto"><table class="list"><thead><tr><th>Business</th><th>What they seem to need</th><th>Priority</th><th>Contact</th><th>Check yourself</th><th>Status</th></tr></thead><tbody id="l-body"></tbody></table></div>`;
@@ -490,7 +492,7 @@
           <td><b>${esc(l.need || 'Not checked yet')}</b><div class="small muted">${esc(l.evidence || l.missing || '')}</div></td>
           <td class="p-${esc(l.score || 'Low')}">${esc(l.score || '-')}</td>
           <td class="small">${[l.email && esc(l.email), l.phone && esc(l.phone), social].filter(Boolean).join('<br>') || '-'}</td>
-          <td class="small">${[site && link(site, 'Website'), link('https://www.google.com/search?q=' + encodeURIComponent(l.name + ' ' + (l.address || 'Riga')), 'Search'), l.lat && link(`https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lon}#map=18/${l.lat}/${l.lon}`, 'Map')].filter(Boolean).join(' · ')}</td>
+          <td class="small">${[site && link(site, 'Website'), link('https://www.google.com/search?q=' + encodeURIComponent(l.name + ' ' + (l.address || l.city || 'Riga')), 'Search'), l.lat && link(`https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lon}#map=18/${l.lat}/${l.lon}`, 'Map')].filter(Boolean).join(' · ')}</td>
           <td><button class="btn small" data-details="${l.id}" style="margin:0 4px 6px 0">Details</button><button class="btn small" data-prep="${l.id}" style="margin-bottom:6px">${['New', 'Preparing'].includes(l.status) ? 'Prepare email and demo' : 'Open report'}</button><select data-lead="${l.id}" aria-label="Status of ${esc(l.name)}">${[...new Set([...LEAD_STATUSES, l.status])].map((s) => `<option ${s === l.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td></tr>`;
       }).join('') || '<tr><td colspan="6" class="empty">Nothing matches. Change the filters, or use "Find businesses" above.</td></tr>';
       document.querySelectorAll('[data-details]').forEach((b) => (b.onclick = () => window.openBusinessDetails(Number(b.dataset.details))));
@@ -508,7 +510,7 @@
         } catch (err) { toast(err.message); }
       }));
     };
-    [['q', 'l-q'], ['need', 'l-need'], ['score', 'l-score'], ['category', 'l-category'], ['show', 'l-show']].forEach(([k, id]) => (document.getElementById(id).oninput = (e) => { state[k] = e.target.value; draw(); }));
+    [['q', 'l-q'], ['need', 'l-need'], ['score', 'l-score'], ['category', 'l-category'], ['city', 'l-city'], ['show', 'l-show']].forEach(([k, id]) => (document.getElementById(id).oninput = (e) => { state[k] = e.target.value; draw(); }));
     document.getElementById('l-find').onsubmit = (e) => {
       e.preventDefault();
       const n = document.getElementById('lf-n').value || 20;
@@ -517,7 +519,7 @@
     };
     document.getElementById('l-check').onclick = () => quick('Check leads again', 'Check up to 60 leads already in the list.').catch((err) => toast(err.message));
     document.getElementById('l-csv').onclick = () => {
-      const cols = ['name', 'category', 'address', 'need', 'score', 'evidence', 'website', 'email', 'phone', 'instagram', 'facebook', 'status', 'source', 'created_at'];
+      const cols = ['name', 'category', 'city', 'address', 'need', 'score', 'evidence', 'website', 'email', 'phone', 'instagram', 'facebook', 'status', 'source', 'created_at'];
       const csv = '\uFEFF' + [cols.join(','), ...shown().map((l) => cols.map((k) => csvCell(l[k])).join(','))].join('\r\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));

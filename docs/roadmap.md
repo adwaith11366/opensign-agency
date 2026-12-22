@@ -1,6 +1,6 @@
 # OpenSign AI: plan and progress
 
-Last updated 16 December 2026. This file is where the plan lives between work sessions: what is built, what was
+Last updated 22 December 2026. This file is where the plan lives between work sessions: what is built, what was
 decided, what is next, and what the Boss still has to decide or set up.
 
 ## How we work
@@ -27,6 +27,7 @@ decided, what is next, and what the Boss still has to decide or set up.
 
 | Commit | What |
 | --- | --- |
+| (latest) | All of Latvia: Andris searches any Latvian town by name, Riga's districts, or the whole country town by town (largest first); each business keeps its own town; the Leads page filters by town |
 | 5e7d54f | Plans and payment, a first version without a payment provider: Starter €10.99, Pro €24.99, Business €59.99 a month and a one-time project by quote; the Boss confirms plans and writes quotes |
 | 03e55ff | Clients change their own password |
 | fd4ea08 | Motion styles: every website moves in its own way |
@@ -45,7 +46,18 @@ decided, what is next, and what the Boss still has to decide or set up.
 | 9d4733a | Start fresh: clear old work, keep businesses with animated websites |
 | dca95db | Email logins, removable details, corner watermark, phone menu |
 
-## Where we stopped (16 December 2026)
+## Where we stopped (22 December 2026)
+
+All of Latvia is done (see the table above). Other countries were discussed and parked for later: Spain,
+India (Kerala first), Dubai and Qatar. What they need, from the 22 December discussion: places per country,
+each business's own language, currency (€, ₹, AED, QAR) and time zone (bookings use local time), photo sets
+for local food (dosa, appam, biryani, paella, tapas, mandi, kunafa, karak tea), a check of cold-email rules in
+each country, and a warning that OpenStreetMap lists far fewer businesses in India and the Gulf (Google's
+business data is the paid alternative). Suggested then: Spanish for Spain, English for Kerala, Dubai and Qatar.
+
+The items below are still open as well.
+
+## Earlier stop (16 December 2026)
 
 Everything above is built, tested (112 tests) and on GitHub. The Boss deploys it all together on Render.
 Open, in no particular order; each is talked through before it is built:

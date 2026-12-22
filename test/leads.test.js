@@ -76,3 +76,64 @@ test('checking again respects people who must not be contacted', async () => {
   assert.equal(now.need, null);
   assert.equal(listLeads({ q: 'Known' })[0].need, 'No website found');
 });
+
+test('Andris understands places across Latvia', async () => {
+  const { placeFromText, placeFromName } = await import('../src/employees/andris.js');
+  const cases = {
+    'Find 20 cafes in Riga': { kind: 'riga' },
+    'Find cafes': { kind: 'riga' },
+    'Find 10 bakeries in Old Riga': { kind: 'district', name: 'Old Riga' },
+    'Find 30 restaurants in Liepāja': { kind: 'town', name: 'Liepāja' },
+    'find salons in liepaja': { kind: 'town', name: 'Liepāja' },
+    'Find cafes in Jurmala': { kind: 'town', name: 'Jūrmala' },
+    'Atrast kafejnīcas Daugavpilī': { kind: 'town', name: 'Daugavpils' },
+    'Find 40 restaurants all over Latvia': { kind: 'latvia' },
+    'Find barbers across Latvia': { kind: 'latvia' },
+    'Find cafes in Latvia': { kind: 'latvia' },
+    'Find 20 cafes in Cēsis, Latvia': { kind: 'town', name: 'Cēsis' },
+    'Find 5 cafes in Kandava': { kind: 'town', name: 'Kandava' },
+    'Find bakeries near Ape': { kind: 'town', name: 'Ape' },
+  };
+  for (const [text, want] of Object.entries(cases)) assert.deepEqual(placeFromText(text), want, text);
+  assert.deepEqual(placeFromName('Kandava'), { kind: 'town', name: 'Kandava' }, 'a town not on our list is looked up by name');
+  assert.deepEqual(placeFromName('Latvia'), { kind: 'latvia' });
+  assert.deepEqual(placeFromName('Teika'), { kind: 'district', name: 'Teika' });
+});
+
+test('Andris searches a named town, gives each business its town, and goes town by town for all of Latvia', async (t) => {
+  const queries = [];
+  let n = 100;
+  const shop = () => { n++; return { type: 'node', id: n, lat: 56.5, lon: 21, tags: { amenity: 'cafe', name: `Cafe ${n}`, phone: `+371 2${n}` } }; };
+  t.mock.method(globalThis, 'fetch', async (u, opts) => {
+    if (String(u).includes('overpass.invalid')) {
+      queries.push(decodeURIComponent(String(opts.body)));
+      return new Response(JSON.stringify({ elements: [shop(), shop()] }));
+    }
+    if (String(u).includes('nominatim') || String(u).includes('search?')) return new Response(JSON.stringify([{ name: 'Kandava', boundingbox: ['57.02', '57.05', '22.75', '22.80'] }]));
+    throw new Error('offline');
+  });
+  const one = await runAndris(createTask({ title: 'Find 2 cafes in Liepaja', agent: 'Andris' }));
+  assert.equal(queries.length, 1);
+  assert.match(queries[0], /\(56\.4\d+,20\.9\d+,56\.5\d+,21\.1\d+\)/, "Liepāja's area, not Riga's");
+  assert.match(one.summary, /in Liepāja/);
+  const lead = listLeads().find((l) => l.name === 'Cafe 101');
+  assert.equal(lead.city, 'Liepāja');
+  assert.equal(lead.address, 'Liepāja', 'its town in the address, not Rīga');
+  // A small town not on our list, found by name on the map.
+  queries.length = 0;
+  await runAndris(createTask({ title: 'Find 2 cafes in Kandava', agent: 'Andris' }));
+  assert.match(queries[0], /\(57\.02,22\.75,57\.05,22\.8\)/);
+  // The whole country: town after town, largest first, stopping once there are enough candidates.
+  queries.length = 0;
+  const all = await runAndris(createTask({ title: 'Find 2 cafes all over Latvia', agent: 'Andris' }));
+  assert.equal(queries.length, 3, 'three towns gave six candidates: enough for two');
+  assert.match(all.summary, /Latvia \(searched Rīga, Daugavpils, Liepāja\)/);
+});
+
+test('a town that is not in Latvia is reported, not guessed', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (u) => { if (String(u).includes('search?')) return new Response('[]'); throw new Error('offline'); });
+  const r = await runAndris(createTask({ title: 'Find cafes', description: 'PLACE Atlantis', agent: 'Andris' })).catch((e) => e);
+  assert.ok(r instanceof Error || /Rīga/.test(r.summary), 'with no place named, Riga as before');
+  const { areasFor } = await import('../src/employees/andris.js');
+  await assert.rejects(areasFor({ kind: 'town', name: 'Atlantis' }), /could not find "Atlantis" in Latvia/);
+});

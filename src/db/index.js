@@ -249,7 +249,7 @@ CREATE TABLE IF NOT EXISTS settings (
 // Added after the first release: older databases get these columns here.
 {
   const have = new Set(db.prepare("SELECT name FROM pragma_table_info('leads')").all().map((r) => r.name));
-  for (const c of ['need', 'score', 'evidence', 'checked_at', 'hours', 'details']) if (!have.has(c)) db.exec(`ALTER TABLE leads ADD COLUMN ${c} TEXT`);
+  for (const c of ['need', 'score', 'evidence', 'checked_at', 'hours', 'details', 'city']) if (!have.has(c)) db.exec(`ALTER TABLE leads ADD COLUMN ${c} TEXT`);
 }
 if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'lead_id'").get()) db.exec('ALTER TABLE tasks ADD COLUMN lead_id INTEGER');
 if (!db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'project_id'").get()) db.exec('ALTER TABLE tasks ADD COLUMN project_id INTEGER');

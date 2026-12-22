@@ -12,15 +12,16 @@ export function upsertLead(lead) {
   const now = nowIso();
   const res = db
     .prepare(
-      `INSERT INTO leads(name, category, address, district, phone, email, website, instagram, facebook,
+      `INSERT INTO leads(name, category, address, district, city, phone, email, website, instagram, facebook,
          lat, lon, source, source_ref, missing, status, notes, found_by_task, created_at, updated_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
       lead.name,
       lead.category ?? null,
       lead.address ?? null,
       lead.district ?? null,
+      lead.city ?? null,
       lead.phone ?? null,
       lead.email ?? null,
       lead.website ?? null,

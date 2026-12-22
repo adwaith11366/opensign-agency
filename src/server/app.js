@@ -5,6 +5,8 @@ import { demoGuard, withoutOldGuard } from '../employees/watermark.js';
 import { FreshError, freshPreview, rewriteLedger, startFresh } from '../workflow/fresh.js';
 import { ResetError, resetPreview, resetWorkspace } from '../workflow/reset.js';
 import { draftFinishedMessage } from '../workflow/finished.js';
+import { TOWNS } from '../employees/places.js';
+import { DISTRICTS } from '../employees/andris.js';
 import { PlanError, plansOf, setPlan, writeQuote } from '../workflow/plans.js';
 import { BookingError, bookingById, bookingForGuest, bookingForRestaurant, createBooking, decideBooking, guestCancel, listAllBookings, niceDate, siteFor, slotsFor, today as bookingsToday } from '../workflow/bookings.js';
 import { join, resolve } from 'node:path';
@@ -343,6 +345,8 @@ export function createApp() {
     issueClientCookie(res, a.id, req.secure, true);
     res.json({ ok: true, url: '/client' });
   }));
+  // Where Andris can search: Riga's districts, Latvia's main towns (any other town can be typed), all of Latvia.
+  app.get('/api/places', (req, res) => res.json({ districts: Object.keys(DISTRICTS), towns: TOWNS.map((t) => t[0]).filter((t) => t !== 'Rīga') }));
   app.get('/api/system', wrap(async (req, res) => {
     res.json({
       demoMode: isDemoMode(), demoForced: demoForced(), role: sessionRole(req), held: heldEmails(1000).length,

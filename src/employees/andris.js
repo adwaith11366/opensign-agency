@@ -1,4 +1,4 @@
-// Andris, Lead Scout: finds real Riga businesses on OpenStreetMap (free, no key) and keeps those with a need
+// Andris, Lead Scout: finds real businesses in Riga, any Latvian town, or the whole of Latvia, on OpenStreetMap (free, no key) and keeps those with a need
 // he can show evidence for: no website found, only a social page, a broken or weak website, no online booking.
 // The AI model (when available) reads the task to pick categories, district and count; otherwise keywords do.
 
@@ -11,6 +11,7 @@ import { startPackages } from '../workflow/packages.js';
 import { addLeads, createProject, logProject } from '../workflow/projects.js';
 import { usefulTags } from './facts.js';
 import { numberIn } from './common.js';
+import { RIGA_BBOX, TOWNS, boxAround, findTown, plain, townBox } from './places.js';
 
 // Public Overpass (OpenStreetMap query) servers, tried in order until one answers.
 const OVERPASS_URLS = process.env.OVERPASS_URL
@@ -135,17 +136,46 @@ const DISTRICT_WORDS = [
   [/sarkandaugav/i, 'Sarkandaugava'],
   [/tor[nņ]akaln/i, 'Tornakalns'],
 ];
-const RIGA_BBOX = '56.85,23.93,57.09,24.33';
 
 export const namesBusinessKind = (text) => KEYWORDS.some(([re]) => re.test(text));
 
-function planFromKeywords(text) {
+// "whole Latvia", "all over Latvia", "across Latvia", "visā Latvijā": every town, largest first.
+const WHOLE_LATVIA = /\b(all (over |of |the towns of )?latvi|whole (of )?latvi|across latvi|every town|all towns|vis[aā] latvij)/i;
+
+/**
+ * Where to search: { kind: 'riga' } (the default), { kind: 'district', name }, { kind: 'town', name },
+ * or { kind: 'latvia' } for the whole country. Riga's districts first, then a town, then the country.
+ */
+export function placeFromText(text) {
+  const district = DISTRICT_WORDS.find(([re]) => re.test(text))?.[1];
+  if (district) return { kind: 'district', name: district };
+  if (WHOLE_LATVIA.test(text)) return { kind: 'latvia' };
+  const town = findTown(text);
+  if (town && town[0] !== 'Rīga') return { kind: 'town', name: town[0] };
+  if (town) return { kind: 'riga' };
+  if (/\blatvi/i.test(text)) return { kind: 'latvia' };
+  // Any other place named after "in", "near" or "around" (with a capital letter): looked up on the map by name.
+  const named = /\b(?:in|near|around)\s+([A-ZĀČĒĢĪĶĻŅŠŪŽ][\p{L}-]+(?:\s+[A-ZĀČĒĢĪĶĻŅŠŪŽ][\p{L}-]+)?)/u.exec(text)?.[1];
+  if (named && !/^(Riga|Rīga|Latvia|Latvija)$/i.test(named)) return { kind: 'town', name: named };
+  return { kind: 'riga' };
+}
+
+/** A place named by the AI model (or a person): Riga, a district, a town, or the whole country. */
+export function placeFromName(name) {
+  const n = String(name || '').trim();
+  if (!n || plain(n) === 'riga') return { kind: 'riga' };
+  if (DISTRICTS[n]) return { kind: 'district', name: n };
+  if (/^(latvia|latvija|whole latvia|all of latvia)$/i.test(n)) return { kind: 'latvia' };
+  const listed = findTown(n);
+  return { kind: 'town', name: listed && plain(listed[0]) !== 'riga' ? listed[0] : n };
+}
+
+export function planFromKeywords(text) {
   const cats = new Set();
   for (const [re, list] of KEYWORDS) if (re.test(text)) list.forEach((c) => cats.add(c));
-  const district = DISTRICT_WORDS.find(([re]) => re.test(text))?.[1] ?? null;
   return {
     categories: cats.size ? [...cats] : Object.keys(CATEGORIES),
-    district,
+    place: placeFromText(text),
     count: numberIn(text, 20, 100),
   };
 }
@@ -153,10 +183,10 @@ function planFromKeywords(text) {
 async function planFromClaude(text) {
   const plan = await generateJson({
     system: 'You turn a lead-search request into search parameters. Use only the listed values.',
-    prompt: `Request: """${text}"""\nCategories you may use: ${Object.keys(CATEGORIES).join(', ')}.\nDistricts you may use (or "Riga" for the whole city): ${Object.keys(DISTRICTS).join(', ')}.\nIf the request does not name a kind of business, return every category. If no number is given, use 20. Maximum 100.`,
+    prompt: `Request: """${text}"""\nCategories you may use: ${Object.keys(CATEGORIES).join(', ')}.\nPlace: "Riga" for the whole city (also when no place is named), one of Riga's districts (${Object.keys(DISTRICTS).join(', ')}), "Latvia" for the whole country, or the name of any other town or village in Latvia, spelled as in Latvian (for example ${TOWNS.slice(1, 6).map((t) => t[0]).join(', ')}).\nIf the request does not name a kind of business, return every category. If no number is given, use 20. Maximum 100.`,
     schema: obj({
       categories: arr({ type: 'string', enum: Object.keys(CATEGORIES) }),
-      district: { type: 'string', enum: ['Riga', ...Object.keys(DISTRICTS)] },
+      place: { type: 'string' },
       count: { type: 'integer' },
     }),
     effort: 'low',
@@ -164,13 +194,26 @@ async function planFromClaude(text) {
   });
   return {
     categories: plan.categories.length ? plan.categories : planFromKeywords(text).categories,
-    district: plan.district === 'Riga' ? null : plan.district,
+    // The words of the request win over the model where they clearly name a place.
+    place: placeFromText(text).kind !== 'riga' ? placeFromText(text) : placeFromName(plan.place),
     count: Math.max(1, Math.min(100, plan.count || 20)),
   };
 }
 
-function buildQuery({ categories, district }) {
-  const where = district ? `(around:1500,${DISTRICTS[district].join(',')})` : `(${RIGA_BBOX})`;
+/** The areas to search, in order: one for Riga, a district or a town; every town, largest first, for Latvia. */
+export async function areasFor(place, fetchImpl = fetch) {
+  if (place.kind === 'district') return [{ label: `${place.name}, Rīga`, town: 'Rīga', bbox: boxAround(...DISTRICTS[place.name], 1.5) }];
+  if (place.kind === 'latvia') return TOWNS.map(([name, lat, lon, km]) => ({ label: name, town: name, bbox: km ? boxAround(lat, lon, km) : RIGA_BBOX }));
+  if (place.kind === 'town') {
+    const found = await townBox(place.name, fetchImpl).catch(() => null);
+    if (!found) throw new BlockedError(`Andris could not find "${place.name}" in Latvia on the map. Check the spelling, or name a nearby town.`);
+    return [{ label: found.label, town: found.label, bbox: found.bbox }];
+  }
+  return [{ label: 'Rīga', town: 'Rīga', bbox: RIGA_BBOX }];
+}
+
+function buildQuery({ categories }, area) {
+  const where = `(${area.bbox.join(',')})`;
   const lines = categories.map((c) => {
     const [k, v] = CATEGORIES[c];
     // Has a name and is not a chain (chains carry a brand tag). Websites are checked afterwards.
@@ -190,10 +233,10 @@ function categoryOf(tags) {
  */
 const NOMINATIM_URL = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org/search';
 
-async function queryNominatim(plan) {
-  const box = plan.district
-    ? (([lat, lon]) => [lon - 0.025, lat + 0.015, lon + 0.025, lat - 0.015])(DISTRICTS[plan.district])
-    : [23.93, 57.09, 24.33, 56.85];
+async function queryNominatim(plan, area) {
+  // Nominatim's box is west, north, east, south.
+  const [s, w, n, e] = area.bbox;
+  const box = [w, n, e, s];
   const out = [];
   for (const cat of plan.categories) {
     const [, value] = CATEGORIES[cat];
@@ -226,12 +269,13 @@ async function queryNominatim(plan) {
   return out;
 }
 
-function toLead(el, taskId) {
+function toLead(el, taskId, town = 'Rīga') {
   const t = el.tags || {};
   const lat = el.lat ?? el.center?.lat ?? null;
   const lon = el.lon ?? el.center?.lon ?? null;
   const street = [t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' ');
-  const address = [street, t['addr:city'] || (street ? 'Rīga' : '')].filter(Boolean).join(', ') || null;
+  const city = t['addr:city'] || t['addr:town'] || t['addr:village'] || town;
+  const address = [street, street || city !== 'Rīga' ? city : ''].filter(Boolean).join(', ') || null;
   const phone = t.phone || t['contact:phone'] || t['contact:mobile'] || null;
   const email = t.email || t['contact:email'] || null;
   const instagram = t['contact:instagram'] || null;
@@ -241,6 +285,7 @@ function toLead(el, taskId) {
     category: categoryOf(t),
     address,
     district: t['addr:suburb'] || null,
+    city,
     phone,
     email,
     instagram,
@@ -262,23 +307,36 @@ export async function runAndris(task) {
   // The AI plan is a convenience: if it fails, the keywords in the task still work.
   const plan = aiAvailable() ? await planFromClaude(text).catch(() => planFromKeywords(text)) : planFromKeywords(text);
 
-  let elements;
+  // One area (Riga, a district, a town) or, for the whole country, town after town (largest first) until there
+  // are plenty of candidates: three for each business wanted, since many turn out to need nothing.
+  const areas = await areasFor(plan.place);
+  const known = new Set(db.prepare('SELECT source_ref FROM leads').all().map((r) => r.source_ref));
+  const all = [];
+  const searched = [];
   let via = 'Overpass';
-  try {
-    elements = (await queryOverpass(buildQuery(plan))).elements || [];
-  } catch (overpassErr) {
-    // Backup: Nominatim, a different OpenStreetMap service that stays up when Overpass is overloaded.
+  for (const area of areas) {
+    let elements;
     try {
-      elements = await queryNominatim(plan);
-      via = 'Nominatim (Overpass was down)';
-    } catch (err) {
-      throw new BlockedError(`Every OpenStreetMap search service failed (Overpass: ${overpassErr.message}; Nominatim: ${err.message}). Press Retry later.`);
+      elements = (await queryOverpass(buildQuery(plan, area))).elements || [];
+    } catch (overpassErr) {
+      // Backup: Nominatim, a different OpenStreetMap service that stays up when Overpass is overloaded.
+      try {
+        elements = await queryNominatim(plan, area);
+        via = 'Nominatim (Overpass was down)';
+      } catch (err) {
+        if (searched.length) break; // keep what the earlier towns gave
+        throw new BlockedError(`Every OpenStreetMap search service failed (Overpass: ${overpassErr.message}; Nominatim: ${err.message}). Press Retry later.`);
+      }
+    }
+    searched.push(area.label);
+    all.push(...elements.map((el) => toLead(el, task.task_id, area.town)).filter((l) => l.name));
+    if (areas.length > 1) {
+      if (all.filter((l) => !known.has(l.source_ref)).length >= plan.count * 3) break;
+      await new Promise((r) => setTimeout(r, 1000)); // gentle on the free map servers
     }
   }
 
   // Qualified = new to us, independent (the same name 3 or more times is a chain), and with a way to contact them.
-  const known = new Set(db.prepare('SELECT source_ref FROM leads').all().map((r) => r.source_ref));
-  const all = elements.map((el) => toLead(el, task.task_id)).filter((l) => l.name);
   const times = new Map();
   for (const l of all) times.set(l.name.toLowerCase(), (times.get(l.name.toLowerCase()) || 0) + 1);
   const seen = new Set();
@@ -334,13 +392,13 @@ export async function runAndris(task) {
     return undefined;
   });
 
-  const where = plan.district || 'Riga';
+  const where = plan.place.kind === 'latvia' ? `Latvia (searched ${searched.join(', ')})` : searched[0] || areas[0].label;
   const kinds = Object.entries(byNeed).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(', ');
   flush();
   const then = handed.length ? ` They went to the team in groups as they were found: ${handed.length} task(s) for Liva, Elina and Janis; Arturs, Rita and Oskars follow.` : '';
   const summary = created
     ? `Found ${created} real businesses in ${where} that seem to need our help (${withEmail} with email): ${kinds}. Checked ${checked}. Source: OpenStreetMap via ${via}.${then}`
-    : `No new businesses with a clear need in ${where} (checked ${checked}; ${all.length} listed). Try another kind of business or district. Source: OpenStreetMap via ${via}.`;
+    : `No new businesses with a clear need in ${where} (checked ${checked}; ${all.length} listed). Try another kind of business or place. Source: OpenStreetMap via ${via}.`;
   return { summary, outputLink: `/app#project?id=${projectId}` };
 }
 
