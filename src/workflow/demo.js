@@ -83,3 +83,6 @@ export function guestBlocked(method, path) {
     /^\/api\/workspaces\/\d+\/reset$/, /^\/api\/workspaces\/\d+\/client-login$/,
   ].some((re) => re.test(path));
 }
+
+/** Addresses on the reserved top-level test domains (RFC 2606: .example, .invalid, .test, .localhost): never emailed. */
+export const reservedAddress = (to) => /@([a-z0-9-]+\.)+(example|invalid|test|localhost)$/i.test(String(to || '').trim());

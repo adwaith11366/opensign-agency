@@ -55,7 +55,8 @@ PRD, TRD, security design, threat model, UI/UX, flows, diagrams, implementation 
 source code, demo data, screenshots, a 25-slide PPTX and PDF, a screen recording link, and a credentials document.
 Decided: the lecturer uses the real Render site with the guest login (two-step login always on, emails and phones
 masked) and a demo client login to a made-up business; no personal or live keys in the ZIP, report, slides or video.
-Done: the missing security features (commit 871ea64). Next: the demo client business, then the documents,
+Done: the missing security features (commit 871ea64) and the demo client, Demo Kafejnīca (made in Settings,
+Demo client panel; reserved .example addresses, two-step login always on, kept out of Ready to launch). Next: the documents,
 diagrams, screenshots, slides and ZIP. Still needed from the user: name, student ID, programme, semester and year,
 supervisor, submission date, proof of the lecturer's approval of the proposal; the user records the video, takes
 the daily-email screenshots (3 days) and uploads to Google Drive. The AI-usage declaration (section 41) must list

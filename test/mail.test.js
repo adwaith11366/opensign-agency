@@ -49,7 +49,7 @@ function net(t, google, ai) {
   });
 }
 let k = 0;
-const lead = (email = `owner${++k}@cafe.example`) => upsertLead({ name: 'Cafe ' + ++k, category: 'cafe', email, source: 'test', source_ref: 'test:' + k, status: 'Draft ready' }).lead;
+const lead = (email = `owner${++k}@cafe-test.lv`) => upsertLead({ name: 'Cafe ' + ++k, category: 'cafe', email, source: 'test', source_ref: 'test:' + k, status: 'Draft ready' }).lead;
 const draft = (l, body = 'Subject: Hello\n\nWe could not find a website listed for you. Reply no thanks to opt out.', kind = 'outreach') => addOutput({ task_id: createTask({ title: 'x', agent: 'Elina' }).task_id, agent: kind === 'outreach' ? 'Elina' : 'Janis', kind, title: 'm', body, lead_id: l.id, client_slug: 'c' });
 const REQ = { business_type: '', wants: [], pages: [], booking: '', opening_hours: '', items: [], address: '', phone: '', languages: [], content_available: '', budget: '', deadline: '', notes: '' };
 const janisSays = (intent, extra = {}) => () => ({ business_name: 'X', lead_id: 0, intent, summary: 's', reply_subject: 'Re', reply_body: 'Thank you for your message, we will take care of it soon.', requested_changes: '', requirements: REQ, missing_info: [], ...extra });

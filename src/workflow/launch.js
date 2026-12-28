@@ -33,7 +33,7 @@ const SITE_OK = ['approved', 'published'];
 /** Every business the agency prepared something for, with what is ready and what is missing. */
 export function readiness() {
   const leads = db.prepare(`SELECT DISTINCT lead_id FROM outputs WHERE lead_id IS NOT NULL AND kind IN ('site','outreach','demo_message','followup')`).all()
-    .map((r) => getLead(r.lead_id)).filter((l) => l && !['Dismissed', 'Do not contact', 'Not interested'].includes(l.status));
+    .map((r) => getLead(r.lead_id)).filter((l) => l && l.source !== 'demo' && !['Dismissed', 'Do not contact', 'Not interested'].includes(l.status));
   const rows = leads.map((l) => {
     const site = latest(l.id, ['site']);
     const bot = latest(l.id, ['chatbot']);
@@ -70,7 +70,7 @@ export function readiness() {
 /** The approved emails that "Send all approved" would send now: who gets what. */
 export function sendable() {
   return db.prepare(`SELECT * FROM outputs WHERE status = 'approved' AND kind IN (${EMAILS.map(() => '?').join(',')}) ORDER BY id`).all(...EMAILS)
-    .filter((o) => queued(o.id) !== 'queued' && !(sentRow(o.id) && !sentRow(o.id).test))
+    .filter((o) => queued(o.id) !== 'queued' && !(sentRow(o.id) && !sentRow(o.id).test) && getLead(o.lead_id)?.source !== 'demo')
     .map((o) => ({ id: o.id, kind: o.kind, title: o.title, to: recipientFor(o).to, why: recipientFor(o).why }))
     .filter((x) => x.to);
 }

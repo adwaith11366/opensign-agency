@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { db, nowIso } from '../db/index.js';
 import { callMailScript, mailScriptConfigured, sendMail } from './email.js';
-import { isDemoMode, logHeld } from '../workflow/demo.js';
+import { isDemoMode, logHeld, reservedAddress } from '../workflow/demo.js';
 
 export class MailerError extends Error {}
 
@@ -31,7 +31,7 @@ export async function sendEmail({ to, toName = '', subject, text, replyTo = null
   const addr = String(to || '').trim();
   if (!ADDRESS.test(addr)) throw new MailerError('That email address does not look right.');
   // Demo mode: nothing leaves the agency; the email is noted as held.
-  if (isDemoMode()) { logHeld({ kind, to: addr, subject, ref }); return { provider: 'demo', held: true }; }
+  if (isDemoMode() || reservedAddress(addr)) { logHeld({ kind, to: addr, subject, ref }); return { provider: 'demo', held: true }; }
   const provider = mailerProvider();
   const log = (status, error = null) => db.prepare('INSERT INTO email_log(kind, to_addr, subject, provider, status, error, ref, created_at) VALUES(?,?,?,?,?,?,?,?)').run(kind, addr, String(subject).slice(0, 200), provider, status, error, ref, nowIso());
   if (!provider) { log('not-sent', 'no email service set up'); throw new MailerError('Email sending is not set up.'); }

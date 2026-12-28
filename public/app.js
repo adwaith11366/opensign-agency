@@ -724,6 +724,7 @@
         <div class="panel" id="demo-panel"><h2>Demo mode</h2><div class="muted small">Loading…</div></div>
         <div class="panel" id="guest-panel"><h2>Guest login</h2><div class="muted small">Loading…</div></div>
         <div class="panel" id="mfa-panel"><h2>Two-step login</h2><div class="muted small">Loading…</div></div>
+        <div class="panel" id="dc-panel"><h2>Demo client</h2><div class="muted small">Loading…</div></div>
       </div>
       <div class="panel" style="margin-top:14px"><h2>Start fresh</h2>
         <p class="small muted">Clears old work: every task, project and old email, and every business you do not keep, with its drafts, photos, bookings and orders. Businesses with an animated website are kept, with everything of theirs. You see the full list before anything is deleted.</p>
@@ -784,6 +785,7 @@
       if (back) back.onclick = async () => { try { await api('/api/demo-mode', { method: 'POST', body: { on: true } }); toast('Back in demo mode'); drawDemo(); drawModeBar(); } catch (err) { toast(err.message); } };
       // The guest login (for a professor or a visitor): owner only.
       const g = document.getElementById('guest-panel');
+      if (!owner) document.getElementById('dc-panel').innerHTML = '<h2>Demo client</h2><p class="small muted">Demo Kafejnīca is a made-up café for trying the client side. Open it from Workspaces ("Open as the client"), or sign in with the demo client login you were given.</p>';
       if (!owner) document.getElementById('mfa-panel').innerHTML = '<h2>Two-step login</h2><p class="small muted">The guest login always asks for a code from an authenticator app. Only the owner can change it.</p>';
       if (!owner) { g.innerHTML = '<h2>Guest login</h2><p class="small muted">You are signed in with the guest login. It works while demo mode is on, and cannot change logins, demo mode, or delete anything.</p>'; return; }
       const drawGuest = async (fresh = null) => {
@@ -822,6 +824,23 @@
         if (mo) mo.onsubmit = async (e) => { e.preventDefault(); try { await api('/api/mfa/disable', { method: 'POST', body: { password: document.getElementById('mo-pw').value, code: document.getElementById('mo-code').value } }); toast('Two-step login is off'); drawMfa(); } catch (err) { toast(err.message); } };
       };
       drawMfa();
+      // The demo client: a made-up café for a lecturer or visitor to try the client side.
+      const drawDemoClient = async (fresh = null) => {
+        const el = document.getElementById('dc-panel');
+        const { client } = await api('/api/demo-client');
+        const addr = `${location.origin}/client`;
+        el.innerHTML = `<h2>Demo client</h2><p class="small muted">A made-up café, Demo Kafejnīca, with its own website, bookings, plan and messages. A lecturer or visitor signs in to it as its client and never sees a real business. Its addresses are on the reserved .example domain, so nothing is ever emailed, and it stays out of Ready to launch.</p>
+          ${fresh ? `<div class="notice">Shown only now.<br>Address: <b>${esc(addr)}</b><br>Email: <b>${esc(fresh.email)}</b><br>Password: <b>${esc(fresh.password)}</b><br>Two-step login (always on): scan with an authenticator app<img src="${fresh.mfa.qr}" alt="QR code for the demo client" width="160" height="160" style="display:block;margin:6px 0">Key: <code>${esc(fresh.mfa.secret.replace(/(.{4})/g, '$1 ').trim())}</code><br><button class="btn small" id="dc-copy" style="margin-top:6px">Copy</button></div>` : ''}
+          ${client ? `<p class="small">Login <b>${esc(client.email)}</b> · ${client.lastLogin ? `last signed in ${fmt(client.lastLogin)}` : 'not signed in yet'} · ${link(client.site, 'Its website')} · <a href="#workspace?id=${client.workspaceId}">Its workspace</a></p>` : ''}
+          <button class="btn${client ? '' : ' primary'}" id="dc-make">${client ? 'New password and key' : 'Create demo client'}</button>`;
+        document.getElementById('dc-make').onclick = async () => {
+          if (client && !confirm('Make a new password and two-step key? The old ones stop working.')) return;
+          try { drawDemoClient(await api('/api/demo-client', { method: 'POST' })); } catch (err) { toast(err.message); }
+        };
+        const cp = document.getElementById('dc-copy');
+        if (cp) cp.onclick = async () => { await navigator.clipboard.writeText(`OpenSign AI demo client\n${addr}\nEmail: ${fresh.email}\nPassword: ${fresh.password}\nTwo-step key (authenticator app): ${fresh.mfa.secret}`).catch(() => {}); toast('Copied'); };
+      };
+      drawDemoClient();
       drawGuest();
     };
     drawDemo();

@@ -404,7 +404,7 @@ export async function runAndris(task) {
 
 /** Check leads already in the list again: those never checked first, then the oldest checks. */
 async function recheckLeads(task) {
-  const leads = db.prepare("SELECT * FROM leads WHERE status NOT IN ('Dismissed','Do not contact') ORDER BY checked_at IS NOT NULL, checked_at LIMIT 60").all();
+  const leads = db.prepare("SELECT * FROM leads WHERE status NOT IN ('Dismissed','Do not contact') AND source != 'demo' ORDER BY checked_at IS NOT NULL, checked_at LIMIT 60").all();
   if (!leads.length) throw new BlockedError('There are no leads to check yet. Assign a search first.');
   let solved = 0;
   await pool(leads, 6, async (l) => {

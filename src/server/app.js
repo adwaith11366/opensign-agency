@@ -7,6 +7,7 @@ import { ResetError, resetPreview, resetWorkspace } from '../workflow/reset.js';
 import { draftFinishedMessage } from '../workflow/finished.js';
 import { TOWNS } from '../employees/places.js';
 import { mailScriptConfigured } from '../bridges/email.js';
+import { createDemoClient, demoClientInfo, demoWorkspaceId } from '../workflow/democlient.js';
 import { LaunchError, readiness, sendable, startSendAll, stopSendAll } from '../workflow/launch.js';
 import { DISTRICTS } from '../employees/andris.js';
 import { PlanError, plansOf, setPlan, writeQuote } from '../workflow/plans.js';
@@ -479,13 +480,19 @@ export function createApp() {
     disableMfa('owner');
     res.json({ ok: true });
   });
+  // The demo client (a made-up café for a lecturer or visitor): made by the owner, credentials shown once.
+  app.get('/api/demo-client', (req, res) => res.json({ client: demoClientInfo() }));
+  app.post('/api/demo-client', wrap(async (req, res) => {
+    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'Only the owner can do this.' });
+    res.json(await createDemoClient());
+  }));
   // The audit log (the guest sees it with addresses masked).
   app.get('/api/audit', wrap((req, res) => res.json(auditLog({ limit: req.query.limit, actor: req.query.actor || undefined, action: req.query.q || undefined, failedOnly: req.query.failed === '1' }))));
   app.put('/api/guest-login', wrap((req, res) => { try { res.json(setGuestLogin(Boolean(req.body?.on))); } catch (err) { res.status(400).json({ error: err.message }); } }));
   // "Open as the client": the agency sees this workspace exactly as its client does, without their password.
   app.post('/api/workspaces/:id/view-as-client', wrap((req, res) => {
     // Real clients' pages stay private from the guest login: it uses its own demo client login.
-    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'The guest login cannot open a client\'s page. Use the demo client login.' });
+    if (sessionRole(req) !== 'boss' && Number(req.params.id) !== demoWorkspaceId()) return res.status(403).json({ error: 'The guest login cannot open a real client\'s page. Open Demo Kafejnīca, or use the demo client login.' });
     const id = Number(req.params.id);
     if (!getWorkspace(id)) return res.status(404).json({ error: 'Workspace not found' });
     let a = db.prepare('SELECT id, disabled FROM client_accounts WHERE workspace_id = ?').get(id);
