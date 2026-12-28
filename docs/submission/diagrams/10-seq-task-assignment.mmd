@@ -1,0 +1,28 @@
+sequenceDiagram
+  autonumber
+  actor B as Boss
+  participant UI as Assign a task
+  participant API as API /api/tasks
+  participant DB as Database
+  participant SH as Google Sheet ledger
+  participant W as Worker
+  participant M as Mara
+  participant E as Employee (e.g. Andris)
+  B->>UI: title, employee, priority, deadline
+  UI->>API: POST /api/tasks
+  API->>DB: insert task (Queued) + task_event
+  API->>SH: append ledger row
+  API-->>UI: task id (TASK-...)
+  W->>DB: next Queued task for idle employee
+  W->>DB: status In Progress
+  W->>SH: update row
+  alt assigned to Mara
+    W->>M: run
+    M->>DB: create sub-tasks for specialists
+  else assigned to a specialist
+    W->>E: run
+  end
+  E-->>W: summary + output link
+  W->>DB: Completed (or Blocked with reason)
+  W->>SH: update row, completion time
+  UI->>API: poll every 5 s (Live Task Board)

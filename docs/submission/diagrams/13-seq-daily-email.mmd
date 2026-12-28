@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  participant T as Timer (every minute)
+  participant BS as Brief service
+  participant DB as Database
+  participant R as Report builder
+  participant MS as Mail service
+  actor B as Boss inbox
+  T->>BS: maybeSendScheduledBrief()
+  BS->>BS: is it 08:00 Riga time and not sent today?
+  BS->>DB: tasks completed, in progress, blocked, KPIs per employee
+  DB-->>BS: rows
+  BS->>R: build subject, text and HTML
+  R-->>BS: brief
+  BS->>MS: send to BOSS email
+  MS->>B: daily brief
+  BS->>DB: mark sent today

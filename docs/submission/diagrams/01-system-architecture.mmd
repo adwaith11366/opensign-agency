@@ -1,0 +1,38 @@
+flowchart LR
+  subgraph Users
+    B[Boss / owner<br/>browser]
+    G[Guest login<br/>lecturer]
+    C[Client<br/>browser]
+    V[Website visitor<br/>restaurant guest]
+  end
+  subgraph Render["Render web service (HTTPS)"]
+    direction TB
+    UI[Boss Command Center /app<br/>Client page /client<br/>Sign-in pages]
+    API[Express 5 API<br/>auth, MFA, RBAC, audit]
+    W[Task worker<br/>8 AI employees]
+    SEC[Security core<br/>AES-256-GCM, TOTP,<br/>audit log, masking]
+    SITES[Public demo sites /sites<br/>booking form, chatbot]
+  end
+  DB[(Turso libSQL<br/>SQLite database)]
+  SH[Google Sheets API<br/>task ledger]
+  MAIL[Gmail Apps Script<br/>or Brevo<br/>email + daily brief]
+  LLM[Groq LLM API<br/>gpt-oss-120b]
+  OSM[OpenStreetMap<br/>Overpass, Nominatim]
+  GH[GitHub<br/>code + CI]
+  B --> UI
+  G --> UI
+  C --> UI
+  V --> SITES
+  UI --> API
+  API --> W
+  API --> SEC
+  W --> SEC
+  SEC --> DB
+  API --> DB
+  W --> LLM
+  W --> OSM
+  W --> SH
+  API --> SH
+  W --> MAIL
+  API --> MAIL
+  GH -. manual deploy .-> Render

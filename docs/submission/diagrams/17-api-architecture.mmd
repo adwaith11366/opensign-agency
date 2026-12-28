@@ -1,0 +1,13 @@
+flowchart LR
+  REQ[HTTPS request] --> H[Headers middleware<br/>CSP, HSTS, nosniff]
+  H --> J[JSON body limit 200 kB]
+  J --> AU[Audit middleware<br/>records changes]
+  AU --> PUB{Path}
+  PUB -- /login, /health, /sites, /api/public/* --> P[Public routes<br/>rate limited]
+  PUB -- /api/login*, /api/client/login* --> L[Sign-in routes<br/>lockout, MFA tickets]
+  PUB -- /client, /api/client/* --> C[Client routes<br/>signed client cookie,<br/>own workspace only]
+  PUB -- /app, /api/* --> RB[requireBoss<br/>signed session cookie]
+  RB --> GM[Guest guard<br/>blocks switches, deletes]
+  GM --> MK[Guest masking<br/>of emails and phones]
+  MK --> BO[Boss routes<br/>tasks, leads, outputs,<br/>approvals, reports, chat]
+  BO --> R[JSON response<br/>errors without internals]

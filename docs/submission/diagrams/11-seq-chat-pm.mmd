@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  actor B as Boss
+  participant C as Chat page
+  participant API as POST /api/chat/mara
+  participant AI as LLM (tool calling)
+  participant T as Data tools
+  participant DB as Database
+  B->>C: "Which tasks are blocked, and why?"
+  C->>API: message
+  API->>DB: save message (encrypted)
+  API->>AI: system prompt + history + tool list
+  AI->>T: list_tasks {status: Blocked}
+  T->>DB: SELECT tasks WHERE status = Blocked
+  DB-->>T: rows
+  T-->>AI: JSON result
+  AI-->>API: answer built only from tool results
+  opt Boss asks to create a task
+    AI->>T: create_task {agent, title, deadline}
+    T->>DB: insert task, ledger sync
+  end
+  API->>DB: save answer (encrypted)
+  API-->>C: answer

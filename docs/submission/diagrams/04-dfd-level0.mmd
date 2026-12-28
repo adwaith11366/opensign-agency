@@ -1,0 +1,21 @@
+flowchart LR
+  BOSS[/Boss/]
+  CL[/Client/]
+  VIS[/Website visitor/]
+  BUS[/Business owner<br/>email recipient/]
+  P0((0<br/>OpenSign AI<br/>agency system))
+  OSM[/OpenStreetMap/]
+  LLM[/LLM API/]
+  SH[/Google Sheet/]
+  BOSS -- tasks, approvals, chat questions --> P0
+  P0 -- dashboards, reports, answers, daily brief --> BOSS
+  CL -- sign-in, profile, change requests, booking decisions --> P0
+  P0 -- project, previews, bookings --> CL
+  VIS -- booking requests, chat questions --> P0
+  P0 -- confirmations, chatbot answers --> VIS
+  P0 -- approved emails --> BUS
+  BUS -- replies --> P0
+  OSM -- business listings --> P0
+  P0 -- prompts --> LLM
+  LLM -- generated text --> P0
+  P0 -- ledger rows --> SH

@@ -1,0 +1,21 @@
+flowchart TB
+  S([Start: Boss assigns search]) --> A[Andris searches OpenStreetMap<br/>town, district or all Latvia]
+  A --> B{Independent, contactable,<br/>new?}
+  B -- no --> X1([Skip])
+  B -- yes --> C[Check website: none, social only,<br/>broken, no booking]
+  C --> D{Need with evidence?}
+  D -- no --> X2([Not saved])
+  D -- yes --> E[Save lead, hand to team]
+  E --> F[Liva brand kit] --> G[Arturs demo website] --> H[Rita chatbot] --> I[Oskars site check]
+  E --> J[Elina email and message]
+  I --> K{Boss approves<br/>site and email?}
+  J --> K
+  K -- send back --> J
+  K -- approve --> L{Demo mode?}
+  L -- yes --> M[Held, ready for launch]
+  L -- no --> N[Send after two confirmations]
+  N --> O{Reply?}
+  O -- no, 3 days --> P[Follow-up, approved and confirmed twice]
+  O -- yes --> Q[Janis intake, workspace]
+  Q --> R[Client login, plan, live studio]
+  R --> T([Published website])

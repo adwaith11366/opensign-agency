@@ -1,0 +1,69 @@
+erDiagram
+  TASKS ||--o{ TASK_EVENTS : "has"
+  TASKS ||--o{ OUTPUTS : "produces"
+  TASKS }o--o| PROJECTS : "belongs to"
+  PROJECTS ||--o{ PROJECT_LEADS : "includes"
+  LEADS ||--o{ PROJECT_LEADS : "is in"
+  LEADS ||--o{ OUTPUTS : "receives"
+  LEADS ||--o{ SENT_MESSAGES : "is emailed"
+  LEADS ||--o{ RECEIVED_MESSAGES : "replies"
+  LEADS ||--o| WORKSPACES : "becomes client in"
+  LEADS ||--o| BUSINESS_DETAILS : "has"
+  OUTPUTS ||--o| SENT_MESSAGES : "sent as"
+  OUTPUTS ||--o| SEND_QUEUE : "queued in"
+  WORKSPACES ||--o| CLIENT_ACCOUNTS : "has login"
+  WORKSPACES ||--o{ WORKSPACE_MESSAGES : "has"
+  WORKSPACES }o--o| OUTPUTS : "site"
+  OUTPUTS ||--o{ BOOKINGS : "site takes"
+  OUTPUTS ||--o{ ORDERS : "site takes"
+  LEADS ||--o{ MEDIA : "photos"
+  TASKS { int id PK
+    text task_id UK
+    text title
+    text agent
+    text priority
+    text status
+    text deadline
+    text output_link
+    text blocked_reason }
+  LEADS { int id PK
+    text name
+    text category
+    text city
+    text email
+    text phone
+    text need
+    text status }
+  OUTPUTS { int id PK
+    text task_id FK
+    int lead_id FK
+    text kind
+    text status
+    text body }
+  WORKSPACES { int id PK
+    int lead_id FK
+    text status
+    int site_output_id FK }
+  CLIENT_ACCOUNTS { int id PK
+    int workspace_id FK
+    text email
+    text pass_hash "scrypt"
+    text pass_salt
+    text profile "AES-256-GCM"
+    text mfa "AES-256-GCM" }
+  WORKSPACE_MESSAGES { int id PK
+    int workspace_id FK
+    text text "AES-256-GCM" }
+  BOOKINGS { int id PK
+    text client_slug
+    text email
+    text date
+    text status }
+  AUDIT_LOG { int id PK
+    text at
+    text actor
+    text action
+    int ok }
+  CHAT_MESSAGES { int id PK
+    text thread
+    text content "AES-256-GCM" }

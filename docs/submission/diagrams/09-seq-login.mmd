@@ -1,0 +1,35 @@
+sequenceDiagram
+  autonumber
+  actor U as Boss / guest / client
+  participant P as Sign-in page
+  participant A as API /api/login
+  participant L as Lockout + rate limit
+  participant S as scrypt / env check
+  participant M as TOTP (MFA)
+  participant G as Audit log
+  U->>P: email or username, password
+  P->>A: POST /api/login
+  A->>L: account locked? too many from IP?
+  alt locked
+    A->>G: sign-in refused: account locked
+    A-->>P: 429 locked for N minutes
+  else allowed
+    A->>S: check password (constant time)
+    alt wrong
+      A->>L: count failure (IP and account)
+      A->>G: sign-in failed
+      A-->>P: 401 wrong username or password
+    else right and MFA on
+      A-->>P: 200 {mfa: true, ticket (HMAC, 5 min)}
+      U->>P: 6-digit code
+      P->>A: POST /api/login/mfa {ticket, code}
+      A->>M: verify code, not used before
+      alt wrong code
+        A->>G: sign-in failed: wrong two-step code
+        A-->>P: 401
+      else right
+        A->>G: signed in
+        A-->>P: Set-Cookie HttpOnly, Secure, SameSite=Lax (12 h)
+      end
+    end
+  end

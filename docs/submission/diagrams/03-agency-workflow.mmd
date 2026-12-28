@@ -1,0 +1,32 @@
+flowchart TB
+  BOSS([Boss])
+  MARA["Mara<br/>Project Manager"]
+  AN["Andris<br/>Lead Scout"]
+  LI["Liva<br/>Brand Designer"]
+  EL["Elina<br/>Outreach and Content"]
+  JA["Janis<br/>Sales and Intake"]
+  AR["Arturs<br/>Web Builder"]
+  RI["Rita<br/>Chatbot Engineer"]
+  OS["Oskars<br/>Site Care Auditor"]
+  AP{{"Approvals<br/>the Boss decides"}}
+  SEND[["Send, confirmed twice"]]
+  BIZ([Business owner])
+  LEDGER[("Google Sheet ledger<br/>all 8 employees,<br/>every status change")]
+  BRIEF[["Daily email brief<br/>08:00"]]
+  BOSS -- "assigns a task<br/>or asks in chat" --> MARA
+  MARA -- "splits and routes" --> AN
+  AN -- "leads with<br/>a proven need" --> LI
+  AN --> EL
+  AN --> JA
+  LI -- "brand kit" --> AR
+  AR -- "demo website" --> RI
+  RI -- "chatbot" --> OS
+  OS -- "site checked" --> AP
+  EL -- "email and message" --> AP
+  JA -- "follow-up" --> AP
+  AP -- "approved" --> SEND
+  SEND --> BIZ
+  BIZ -. "reply" .-> JA
+  MARA -.-> LEDGER
+  MARA --> BRIEF
+  BRIEF -.-> BOSS

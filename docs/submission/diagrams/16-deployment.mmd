@@ -1,0 +1,14 @@
+flowchart LR
+  DEV[Developer laptop<br/>VS Code, Node 22, git] -- git push --> GH[GitHub repository<br/>adwaith11366/opensign-agency]
+  GH -- Actions: tests, npm audit, gitleaks --> CI[CI result]
+  GH -- Manual Deploy (autoDeploy off) --> R
+  subgraph R["Render: web service opensign-studio"]
+    N[Node 22<br/>npm start<br/>server.js]
+    ENV[Environment variables<br/>secrets, keys]
+  end
+  N -- libsql over TLS --> T[(Turso database)]
+  N -- HTTPS --> GS[Google Sheets API]
+  N -- HTTPS webhook --> MS[Gmail Apps Script]
+  N -- HTTPS --> GQ[Groq API]
+  N -- HTTPS --> OSM[OpenStreetMap APIs]
+  USERS[Browsers] -- HTTPS --> N

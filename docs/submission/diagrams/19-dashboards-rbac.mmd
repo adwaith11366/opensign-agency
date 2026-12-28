@@ -1,0 +1,5 @@
+flowchart TB
+  O[Owner] --> ALL[All modules + switches:<br/>demo mode, logins, MFA, reset, delete, send]
+  G[Guest login] --> RO[All modules, try tasks;<br/>emails and phones masked;<br/>no switches, deletes or real client pages]
+  C[Client] --> OWN[Own workspace only:<br/>project, live studio, bookings,<br/>plan, profile, own MFA]
+  V[Visitor] --> PUBL[Approved public sites,<br/>booking form, chatbot]

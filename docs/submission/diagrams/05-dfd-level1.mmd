@@ -1,0 +1,40 @@
+flowchart TB
+  BOSS[/Boss/]
+  CL[/Client/]
+  VIS[/Visitor/]
+  subgraph TB1["Trust boundary: application server"]
+    P1((1 Authenticate<br/>and authorise))
+    P2((2 Manage tasks<br/>and ledger))
+    P3((3 Run AI<br/>employees))
+    P4((4 Approve and<br/>send email))
+    P5((5 Client<br/>workspace))
+    P6((6 Public sites,<br/>bookings, chatbot))
+    P7((7 Reports, chat,<br/>daily brief))
+  end
+  D1[(D1 tasks, task_events)]
+  D2[(D2 leads, outputs)]
+  D3[(D3 client_accounts,<br/>workspaces, messages*)]
+  D4[(D4 bookings, orders)]
+  D5[(D5 audit_log, settings)]
+  D6[(D6 chat_messages*)]
+  EXT1[/Google Sheet/]
+  EXT2[/Mail service/]
+  EXT3[/LLM API, OSM/]
+  BOSS --> P1
+  CL --> P1
+  P1 --> D5
+  P1 --> P2 & P4 & P5 & P7
+  P2 <--> D1
+  P2 --> EXT1
+  P2 --> P3
+  P3 <--> D2
+  P3 <--> EXT3
+  P4 <--> D2
+  P4 --> EXT2
+  P5 <--> D3
+  VIS --> P6
+  P6 <--> D4
+  P6 --> EXT2
+  P7 <--> D6
+  P7 --> D1 & D2
+  P7 --> EXT2

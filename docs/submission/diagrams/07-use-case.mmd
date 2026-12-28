@@ -1,0 +1,28 @@
+flowchart LR
+  BOSS([Boss / owner])
+  GUEST([Guest login])
+  CLIENT([Client])
+  VISITOR([Website visitor])
+  AGENTS([AI employees])
+  subgraph S["OpenSign AI system"]
+    UC1([Sign in with password and code])
+    UC2([Assign task to Mara or an employee])
+    UC3([Watch Live Task Board])
+    UC4([Read reports, export CSV])
+    UC5([Chat with Mara and employees])
+    UC6([Approve, edit or reject outputs])
+    UC7([Send approved emails, confirmed twice])
+    UC8([Manage logins, demo mode, MFA])
+    UC9([Read audit log])
+    UC10([Review project, request changes])
+    UC11([Answer bookings])
+    UC12([Choose plan, request quote])
+    UC13([Book a table, ask the chatbot])
+    UC14([Find leads, write, build sites])
+    UC15([Update ledger, send daily brief])
+  end
+  BOSS --- UC1 & UC2 & UC3 & UC4 & UC5 & UC6 & UC7 & UC8 & UC9
+  GUEST --- UC1 & UC2 & UC3 & UC4 & UC5 & UC9
+  CLIENT --- UC1 & UC10 & UC11 & UC12
+  VISITOR --- UC13
+  AGENTS --- UC14 & UC15

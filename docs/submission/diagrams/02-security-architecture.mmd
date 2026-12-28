@@ -1,0 +1,36 @@
+flowchart TB
+  subgraph Z0["Internet (untrusted)"]
+    U[Browsers: Boss, guest, client, visitors]
+    ATT[Attacker]
+  end
+  subgraph Z1["Trust boundary 1: TLS (HTTPS, HSTS) at Render"]
+    TLS[TLS 1.2+ termination<br/>Render certificate]
+  end
+  subgraph Z2["Trust boundary 2: application"]
+    HDR[Security headers<br/>CSP, X-Frame-Options, nosniff,<br/>Referrer-Policy, Permissions-Policy]
+    RL[Rate limits<br/>8 fails per IP / 10 min<br/>5 per account / 15 min lockout]
+    AUTH[Authentication<br/>scrypt password hash<br/>TOTP second step<br/>HMAC-SHA256 signed cookies]
+    RBAC[Role checks<br/>owner / guest / client / public]
+    MASK[Guest masking<br/>emails and phones]
+    AUD[Audit log]
+    AGENTS[AI agents<br/>tool limits, Boss approval]
+  end
+  subgraph Z3["Trust boundary 3: data at rest"]
+    ENC[AES-256-GCM field encryption<br/>chat, messages, profiles, MFA secrets]
+    DB[(Turso database<br/>encrypted in transit)]
+  end
+  subgraph Z4["Trust boundary 4: third parties"]
+    LLM[Groq API]
+    SH[Google Sheets]
+    ML[Gmail script / Brevo]
+  end
+  U --> TLS
+  ATT -.-> TLS
+  TLS --> HDR --> RL --> AUTH --> RBAC
+  RBAC --> MASK
+  RBAC --> AUD
+  RBAC --> AGENTS
+  RBAC --> ENC --> DB
+  AGENTS -- API key in env --> LLM
+  AGENTS -- service account JWT --> SH
+  AGENTS -- shared secret --> ML

@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> Queued: created (Boss, chat, Mara, an employee)
+  Queued --> InProgress: worker picks it up
+  InProgress --> Completed: output saved
+  InProgress --> Blocked: missing resource, service down, needs Boss
+  Blocked --> Queued: Retry (Boss)
+  Completed --> [*]
+  note right of Blocked: reason shown on the board, in the ledger and in the daily brief

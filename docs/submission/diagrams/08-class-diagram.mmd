@@ -1,0 +1,78 @@
+classDiagram
+  class Employee {
+    +id: string
+    +name: string
+    +title: string
+    +kit: string
+    +kpis: string[]
+    +run(task) Result
+  }
+  class Task {
+    +task_id: string
+    +title: string
+    +agent: string
+    +priority: Low|Medium|High|Urgent
+    +status: Queued|In Progress|Blocked|Completed
+    +deadline: date
+    +output_link: string
+  }
+  class Worker {
+    +runOne(employee, task)
+    +setStatus(id, status)
+  }
+  class Ledger {
+    +COLUMNS: 12
+    +syncTask(task)
+    +retryUnsynced()
+  }
+  class Lead {
+    +name, category, city
+    +email, phone
+    +need, evidence, score
+  }
+  class Output {
+    +kind: site|outreach|followup|chatbot|...
+    +status: draft|approved|sent|rejected
+    +body: string
+  }
+  class Workspace {
+    +status: Collecting..Published
+    +plan, extra
+  }
+  class ClientAccount {
+    +email
+    +pass_hash (scrypt)
+    +profile (AES-GCM)
+    +mfa (AES-GCM)
+  }
+  class Crypto {
+    +encrypt(text, context)
+    +decrypt(value, context)
+    +keyInfo()
+  }
+  class Totp {
+    +newSecret()
+    +verifyCode(secret, code, last)
+  }
+  class Audit {
+    +audit(entry)
+    +auditLog(filter)
+  }
+  Employee <|-- Mara
+  Employee <|-- Andris
+  Employee <|-- Elina
+  Employee <|-- Janis
+  Employee <|-- Liva
+  Employee <|-- Arturs
+  Employee <|-- Rita
+  Employee <|-- Oskars
+  Worker --> Employee : runs
+  Worker --> Task : updates
+  Task --> Ledger : synced to
+  Employee --> Output : produces
+  Output --> Lead : for
+  Lead --> Workspace : becomes
+  Workspace --> ClientAccount : login
+  ClientAccount ..> Crypto : profile, mfa
+  ClientAccount ..> Totp : second step
+  Worker ..> Audit

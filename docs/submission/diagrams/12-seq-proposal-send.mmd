@@ -1,0 +1,35 @@
+sequenceDiagram
+  autonumber
+  participant E as Elina / Arturs
+  participant DB as Database
+  actor B as Boss
+  participant AP as Approvals page
+  participant API as API
+  participant Q as Send queue
+  participant MS as Mail service
+  actor O as Business owner
+  E->>DB: draft email + demo website (draft)
+  B->>AP: review, edit
+  AP->>API: POST /api/outputs/:id/decide approve
+  API->>DB: status approved, audit
+  alt demo mode on
+    B->>AP: Hold (demo mode)
+    API->>DB: held, nothing sent
+  else live
+    B->>AP: Send to owner@business
+    AP->>B: confirm 1 (yes / no)
+    AP->>B: confirm 2 (type SEND)
+    AP->>API: POST /api/outputs/:id/send {confirm: SEND}
+    API->>API: refuse if no SEND, placeholders, unapproved site
+    API->>MS: send
+    MS->>O: email with demo link
+    API->>DB: sent_messages, status sent, audit
+  end
+  opt Send all approved
+    AP->>API: POST /api/launch/send-all {confirm: SEND, count}
+    API->>Q: queue all approved
+    Q->>MS: one by one, daily limit
+  end
+  O-->>MS: reply
+  MS-->>API: collectReplies (every 10 min)
+  API->>DB: Janis task for the reply

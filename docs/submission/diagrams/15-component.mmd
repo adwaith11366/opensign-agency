@@ -1,0 +1,44 @@
+flowchart TB
+  subgraph Frontend["Frontend (public/)"]
+    F1[login.html + login.js]
+    F2[app.html, app.js, agency.js<br/>Boss Command Center]
+    F3[client.html + client.js]
+    F4[templates/cinematic<br/>site CSS, JS, chatbot, booking]
+  end
+  subgraph Server["src/server"]
+    S1[app.js routes]
+    S2[auth.js sessions, tickets, lockout]
+  end
+  subgraph Security["src/security"]
+    Y1[crypto.js AES-256-GCM]
+    Y2[totp.js RFC 6238]
+    Y3[mfa.js]
+    Y4[audit.js]
+    Y5[mask.js]
+    Y6[migrate.js]
+  end
+  subgraph Workflow["src/workflow"]
+    W1[tasks.js, worker.js]
+    W2[approvals.js, mailbox.js, launch.js]
+    W3[workspaces.js, clients.js, plans.js]
+    W4[bookings.js, demo.js, democlient.js]
+  end
+  subgraph Employees["src/employees"]
+    E1[mara, andris, elina, janis]
+    E2[liva, arturs, rita, oskars]
+    E3[cinematic, sitebuild, motion, photos]
+  end
+  subgraph Bridges["src/bridges + src/ledger"]
+    B1[sheets.js + ledger sync]
+    B2[mailer.js, email.js]
+  end
+  AI[src/ai: groq, anthropic, ollama]
+  DBM[src/db: libsql driver]
+  F1 & F2 & F3 --> S1
+  S1 --> S2 --> Security
+  S1 --> Workflow
+  Workflow --> Employees
+  Employees --> AI
+  Workflow --> Bridges
+  Workflow --> DBM
+  Security --> DBM
