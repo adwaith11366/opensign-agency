@@ -51,6 +51,21 @@ h3 { font-size: 14px; }
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1100px) { .g4 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: 1fr; } }
 @media (max-width: 800px) { .shell { grid-template-columns: 1fr; } .side { position: static; height: auto; } .g2 { grid-template-columns: 1fr; } }
+/* Phones: the menu is one row that scrolls sideways, so the page itself starts on the first screen. */
+@media (max-width: 800px) {
+  .side { padding: 10px 10px 6px; position: sticky; top: 0; z-index: 20; }
+  .brand { padding: 0 4px 8px; font-size: 15px; }
+  .brand-mark { width: 30px; height: 30px; }
+  .side nav { display: flex; flex-direction: row; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .side nav::-webkit-scrollbar { display: none; }
+  .side nav a { flex: none; white-space: nowrap; padding: 7px 11px; }
+  .side-foot { display: none; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .main { padding: 14px 12px 30px; overflow-x: hidden; }
+  .board { grid-template-columns: repeat(4, minmax(240px, 82vw)); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .board > * { scroll-snap-align: start; }
+  .toolbar { flex-wrap: wrap; }
+}
 
 /* stat tiles */
 .stat { padding: 14px 16px; }

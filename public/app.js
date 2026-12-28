@@ -893,6 +893,9 @@
     $modal.innerHTML = '';
     const { view, params } = parseHash();
     document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === ({ package: 'projects', project: 'projects', workspace: 'workspaces' }[view] || view)));
+    // On a phone the menu is one sideways row: keep the current page's item in sight.
+    const on = document.querySelector('#nav a.on');
+    if (on && window.matchMedia('(max-width: 800px)').matches) { const nav = on.parentElement; nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2; }
     try {
       await (VIEWS[view] || viewOverview)(params);
     } catch (err) {
