@@ -23,6 +23,8 @@ services:
       - { key: BOSS_EMAIL, sync: false }
       - { key: BOSS_PASSWORD, sync: false }
       - { key: SESSION_SECRET, generateValue: true }
+      # Encryption at rest (AES-256-GCM): Render makes a random 256-bit key.
+      - { key: DATA_ENCRYPTION_KEY, generateValue: true }
       - { key: TURSO_DATABASE_URL, sync: false }
       - { key: TURSO_AUTH_TOKEN, sync: false }
       - { key: GROQ_API_KEY, sync: false }

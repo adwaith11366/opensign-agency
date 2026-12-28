@@ -3,7 +3,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { guestAllowed } from '../workflow/demo.js';
 
 const COOKIE = 'os_session';
-const MAX_AGE_S = 7 * 24 * 3600;
+// Sessions end after 12 hours (sign in again).
+const MAX_AGE_S = 12 * 3600;
 
 function secret() {
   const s = process.env.SESSION_SECRET;
@@ -133,6 +134,35 @@ function record(key) {
 // Login: 8 wrong passwords per visitor per 10 minutes.
 export const loginAllowed = (ip) => recent(`login:${ip}`, 600000).length < 8;
 export const loginFailed = (ip) => record(`login:${ip}`);
+
+// Account lockout: 5 failed sign-ins (wrong password or wrong code) on one account within 15 minutes lock that
+// account for 15 minutes, from every address.
+const LOCK_FAILS = 5;
+const LOCK_MS = 15 * 60000;
+const acct = (name) => `acct:${String(name || '').trim().toLowerCase()}`;
+export function accountLocked(name) {
+  const list = recent(acct(name), LOCK_MS);
+  return list.length >= LOCK_FAILS ? Math.ceil((list[list.length - 1] + LOCK_MS - Date.now()) / 60000) : 0;
+}
+export const accountFailed = (name) => record(acct(name));
+export const accountSucceeded = (name) => hits.delete(acct(name));
+
+// Between the password and the code: a signed ticket that lasts 5 minutes and opens nothing by itself.
+const TICKET_MS = 5 * 60000;
+export function issueTicket(data) {
+  const payload = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + TICKET_MS })).toString('base64url');
+  return `${payload}.${sign(`mfa-ticket:${payload}`)}`;
+}
+export function readTicket(ticket) {
+  const [payload, sig] = String(ticket || '').split('.');
+  if (!payload || !sig || !safeEqual(sig, sign(`mfa-ticket:${payload}`))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    return data.exp > Date.now() ? data : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Limit requests per visitor, and to 5x that in total so one PC's AI can't be flooded. */
 export function rateLimit(name, max, windowMs) {

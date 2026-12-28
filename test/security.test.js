@@ -55,9 +55,17 @@ test('sandboxed pages can still book, and bookings are limited', async () => {
 test('login: per-visitor limit, and Secure cookie behind https', async () => {
   const bad = { username: 'boss', password: 'nope' };
   const a = { 'X-Forwarded-For': '203.0.113.1', 'X-Forwarded-Proto': 'https' };
-  for (let i = 0; i < 8; i++) assert.equal((await send('/api/login', bad, a)).status, 401);
-  assert.equal((await send('/api/login', bad, a)).status, 429);
   const ok = await send('/api/login', { username: 'boss', password: 'test-only-password' }, { 'X-Forwarded-For': '203.0.113.2', 'X-Forwarded-Proto': 'https' });
   assert.equal(ok.status, 200);
   assert.match(ok.headers.get('set-cookie'), /HttpOnly.*Secure/);
+  // One account: locked after 5 failures, from any address.
+  for (let i = 0; i < 5; i++) assert.equal((await send('/api/login', bad, { ...a, 'X-Forwarded-For': `203.0.113.${50 + i}` })).status, 401);
+  const locked = await send('/api/login', bad, { ...a, 'X-Forwarded-For': '203.0.113.99' });
+  assert.equal(locked.status, 429);
+  assert.match((await locked.json()).error, /locked/);
+  // One address: blocked after 8 failures, whatever the usernames.
+  for (let i = 0; i < 8; i++) assert.equal((await send('/api/login', { username: `nobody${i}`, password: 'x' }, a)).status, 401);
+  assert.equal((await send('/api/login', { username: 'someone-else', password: 'x' }, a)).status, 429);
+  // Even the right password is refused while the account is locked.
+  assert.equal((await send('/api/login', { username: 'boss', password: 'test-only-password' }, { 'X-Forwarded-For': '203.0.113.200' })).status, 429);
 });

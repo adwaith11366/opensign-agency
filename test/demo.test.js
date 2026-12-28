@@ -33,9 +33,15 @@ process.env.MAIL_WEBHOOK_SECRET = 'test-only-mail-secret-0123456789';
 after(() => { server.close(); script.close(); });
 
 let ipn = 1;
-const signIn = async (username, password) => {
-  const r = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.1.0.${ipn++}` }, body: JSON.stringify({ username, password }) });
-  return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0], body: await r.json() };
+// With mfaSecret, the second step too (the code from the authenticator app).
+const { currentCode } = await import('../src/security/totp.js');
+const signIn = async (username, password, mfaSecret = null) => {
+  const ip = `10.1.0.${ipn++}`;
+  const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip }, body: JSON.stringify(body) });
+  let r = await post('/api/login', { username, password });
+  let body = await r.json();
+  if (body.mfa && mfaSecret) { r = await post('/api/login/mfa', { ticket: body.ticket, code: currentCode(mfaSecret) }); body = await r.json(); }
+  return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0], body };
 };
 const as = (cookie) => (method, path, body) => fetch(base + path, { method, headers: { cookie, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
 const boss = as((await signIn('boss', 'test-only-password')).cookie);
@@ -65,7 +71,12 @@ test('the guest login sees and tries everything, but cannot go live, change logi
   const g = await (await boss('POST', '/api/guest-login')).json();
   assert.match(g.username, /^guest-[a-z]{4}$/);
   assert.equal(g.password.length, 12);
-  const signed = await signIn(g.username, g.password);
+  // The guest login always asks for a code: the password alone opens nothing.
+  const half = await signIn(g.username, g.password);
+  assert.equal(half.body.mfa, true);
+  assert.equal(half.cookie, '');
+  assert.match(g.mfa.qr, /^data:image\/png;base64,/);
+  const signed = await signIn(g.username, g.password, g.mfa.secret);
   assert.equal(signed.body.role, 'guest');
   const guest = as(signed.cookie);
   for (const path of ['/api/leads', '/api/tasks', '/api/workspaces', '/api/system', '/api/bookings']) assert.equal((await guest('GET', path)).status, 200, path);

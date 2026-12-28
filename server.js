@@ -10,6 +10,9 @@ import { startWorker } from './src/workflow/worker.js';
 import { maybeSendScheduledBrief } from './src/reports/brief-service.js';
 import { collectReplies, refreshMailStatus } from './src/workflow/mailbox.js';
 import { processQueue } from './src/workflow/launch.js';
+import { encryptAtRest } from './src/security/migrate.js';
+import { keyInfo } from './src/security/crypto.js';
+import { purgeAudit } from './src/security/audit.js';
 import { syncTabs } from './src/ledger/tabs.js';
 import { retryUnsynced } from './src/ledger/sync.js';
 import { aiProblem, MODEL, refreshAiStatus } from './src/ai/index.js';
@@ -33,11 +36,19 @@ app.listen(port, process.env.HOST || '127.0.0.1', async () => {
   setInterval(() => refreshAiStatus().catch(() => {}), 30000);
   const waiting = retryUnsynced();
   if (waiting) console.log(`  Ledger: sending ${waiting} task(s) to the Google Sheet`);
+  // Encryption at rest: anything stored before it was on (or under an old key) is encrypted now.
+  try {
+    const n = encryptAtRest();
+    const k = keyInfo();
+    console.log(`  Data encryption: AES-256-GCM, key ${k.keyId}${k.derivedFromSessionSecret ? ' (derived from SESSION_SECRET: set DATA_ENCRYPTION_KEY)' : ''}${n ? `, ${n} value(s) encrypted now` : ''}`);
+  } catch (err) { console.error('[encryption]', err.message); }
   startWorker();
   // GDPR: bookings older than each restaurant's keep period are deleted, at start and every hour.
   const purge = () => { try { const n = purgeOldBookings(); if (n) console.log(`[bookings] deleted ${n} old booking(s)`); } catch (err) { console.error('[bookings]', err.message); } };
   purge();
   setInterval(purge, 3600000);
+  // The audit log keeps 365 days.
+  setInterval(() => { try { purgeAudit(); } catch (err) { console.error('[audit]', err.message); } }, 3600000);
   // Client replies and the mail script's status, every 10 minutes.
   const mail = async () => {
     await refreshMailStatus();

@@ -16,23 +16,15 @@
     <input id="u" type="text" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
     <label for="p">Password</label>
     <input id="p" type="password" autocomplete="current-password" required>
+    <div id="mfa" hidden>
+      <label for="code">Code from your authenticator app</label>
+      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="6 digits">
+      <p class="small muted" style="margin:6px 0 0">Two-step login is on for this account. Open your authenticator app and type the 6-digit code for OpenSign AI.</p>
+    </div>
     <button class="btn primary" style="width:100%;margin-top:18px" type="submit">Sign in</button>
     <div class="err" id="err"></div>
   </form>
 </div>
-<script>
-document.getElementById('f').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const err = document.getElementById('err');
-  err.textContent = '';
-  const res = await fetch('/api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: document.getElementById('u').value, password: document.getElementById('p').value }),
-  });
-  if (res.ok) location.href = '/app';
-  else err.textContent = (await res.json().catch(() => ({}))).error || 'Sign-in failed';
-});
-</script>
+<script src="/assets/login.js"></script>
 </body>
 </html>

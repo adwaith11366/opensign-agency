@@ -38,7 +38,8 @@ let cached;
 export function getClient() {
   if (cached) return cached;
   const credentials = loadCredentials();
-  const auth = new gauth.GoogleAuth({ credentials, scopes: SCOPES });
+  // The service account signs its own token (JWT); its key stays in the environment, never in the repository.
+  const auth = new gauth.JWT({ email: credentials.client_email, key: credentials.private_key, scopes: SCOPES });
   cached = { api: sheetsApi({ version: 'v4', auth }), serviceEmail: credentials.client_email };
   return cached;
 }

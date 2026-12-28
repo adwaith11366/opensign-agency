@@ -2,6 +2,7 @@
 // the client sees only that project (where it is, what the team is doing, the drafts) and can send
 // suggestions, change requests and questions, or approve the draft. Nothing else in the agency is visible.
 
+import { encrypt, readProfile } from '../security/crypto.js';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { db, nowIso } from '../db/index.js';
@@ -42,7 +43,7 @@ export function clientLoginInfo(workspaceId) {
 export const ROLES_OF_CLIENT = ['Owner', 'Co-owner', 'Manager', 'Marketing', 'Staff', 'Other'];
 export const CONTACT_WAYS = { email: 'Email', phone: 'Phone call', whatsapp: 'WhatsApp' };
 export const LANGUAGES = ['English', 'Latvian', 'Russian'];
-const profileOf = (a) => { try { return JSON.parse(a?.profile || 'null'); } catch { return null; } };
+const profileOf = (a) => readProfile(a?.profile);
 
 /** Their profile, checked: what is required, what must look right. Company and billing details are optional. */
 export function cleanProfile(p = {}) {
@@ -79,7 +80,7 @@ export function saveClientProfile(accountId, body = {}) {
   const a = db.prepare('SELECT * FROM client_accounts WHERE id = ?').get(me.id);
   const first = !profileOf(a);
   const p = cleanProfile(body);
-  db.prepare('UPDATE client_accounts SET profile = ? WHERE id = ?').run(JSON.stringify(p), me.id);
+  db.prepare('UPDATE client_accounts SET profile = ? WHERE id = ?').run(encrypt(JSON.stringify(p), 'client-profile'), me.id);
   say(me.workspaceId, 'Client', first ? `Set up their profile: ${p.fullName}, ${p.role.toLowerCase()}${p.company.legalName ? `, ${p.company.legalName}` : ''}.` : `Updated their profile (${p.fullName}).`, 'client');
   return clientProfile(accountId);
 }
@@ -386,6 +387,15 @@ export function clientSaveBookingSettings(accountId, body = {}) {
 }
 
 /** The client changes their own password: the current one first, then a new one of at least 10 characters. */
+/** True when the password is this client's current one (asked again before turning two-step login off). */
+export function clientPasswordIs(accountId, password) {
+  const a = db.prepare('SELECT * FROM client_accounts WHERE id = ?').get(accountId);
+  if (!a) return false;
+  const got = Buffer.from(hash(String(password || ''), a.pass_salt), 'hex');
+  const want = Buffer.from(a.pass_hash, 'hex');
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
 export function changeClientPassword(accountId, current, next) {
   const me = activeClient(accountId);
   if (!me) throw new ClientError('Please sign in again.');

@@ -2,6 +2,7 @@
 // their needs (from all their emails), the materials the Boss adds, a plan Arturs proposes, the Boss's
 // approval (nothing is built before it), the review, the final touch and publishing.
 
+import { decrypt, encrypt } from '../security/crypto.js';
 import { join } from 'node:path';
 import { arr, generateJson, obj, str } from '../ai/index.js';
 import { db, nowIso } from '../db/index.js';
@@ -44,7 +45,7 @@ export function ensureWorkspace(leadId, note = null) {
 
 /** A message in the workspace. audience 'client' = the client sees it too in their login. */
 export function say(id, who, text, audience = 'team') {
-  db.prepare('INSERT INTO workspace_messages(workspace_id, who, text, at, audience) VALUES(?,?,?,?,?)').run(id, who, String(text).slice(0, 4000), nowIso(), audience === 'client' ? 'client' : 'team');
+  db.prepare('INSERT INTO workspace_messages(workspace_id, who, text, at, audience) VALUES(?,?,?,?,?)').run(id, who, encrypt(String(text).slice(0, 4000), 'workspace-message'), nowIso(), audience === 'client' ? 'client' : 'team');
   db.prepare('UPDATE workspaces SET updated_at = ? WHERE id = ?').run(nowIso(), id);
 }
 
@@ -84,7 +85,7 @@ export function getWorkspace(id) {
     mail: clientMail(w.lead_id),
     briefs: briefs(w.lead_id),
     materials: materials(w.lead_id),
-    messages: db.prepare('SELECT * FROM workspace_messages WHERE workspace_id = ? ORDER BY id').all(id),
+    messages: db.prepare('SELECT * FROM workspace_messages WHERE workspace_id = ? ORDER BY id').all(id).map((m) => ({ ...m, text: decrypt(m.text, 'workspace-message') })),
     tasks: db.prepare("SELECT task_id, agent, title, status, blocked_reason, output_summary FROM tasks WHERE description LIKE ? ORDER BY id").all(`%WORKSPACE: ${id}\n%`),
     previews: site ? { website: site.path, landing: extra.landingPath || null, menu: extra.menuPath || null, status: site.status } : null,
     publicUrls: w.status === 'Published' ? { website: `${baseUrl()}/sites/${extra.slug}/`, landing: extra.landingPath ? `${baseUrl()}/sites/${extra.slug}/landing.html` : null, menu: extra.menuPath ? `${baseUrl()}/sites/${extra.slug}/menu.html` : null } : null,

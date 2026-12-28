@@ -5,6 +5,7 @@
 // keep period (GDPR: guests' names and numbers are kept no longer than needed).
 // These emails go out automatically: they are the restaurant's, not the agency's sales or delivery emails.
 
+import { readProfile } from '../security/crypto.js';
 import { randomBytes } from 'node:crypto';
 import { db, nowIso } from '../db/index.js';
 import { getLead } from '../db/records.js';
@@ -71,7 +72,7 @@ export function restaurantAddress(site) {
   if (site.settings.notifyEmail) return site.settings.notifyEmail;
   const w = site.lead ? db.prepare('SELECT id FROM workspaces WHERE lead_id = ? ORDER BY id DESC LIMIT 1').get(site.lead.id) : null;
   const a = w ? db.prepare('SELECT email, profile FROM client_accounts WHERE workspace_id = ? AND disabled = 0').get(w.id) : null;
-  const mine = parse(a?.profile, null)?.contactEmail || a?.email;
+  const mine = readProfile(a?.profile)?.contactEmail || a?.email;
   if (mine) return mine;
   const own = String(site.lead?.email || '').split(/[;,\s]/)[0].trim();
   return EMAIL.test(own) ? own : null;

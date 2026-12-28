@@ -1,4 +1,5 @@
 // Leads, outputs, bookings and chat history.
+import { decrypt, encrypt } from '../security/crypto.js';
 import { db, nowIso } from './index.js';
 
 // ---------- leads ----------
@@ -147,10 +148,12 @@ export const listBookings = (client_slug) =>
 // ---------- chat ----------
 
 export function addChatMessage(thread, role, content) {
-  db.prepare('INSERT INTO chat_messages(thread, role, content, created_at) VALUES(?,?,?,?)').run(thread, role, content, nowIso());
+  // The text is stored encrypted (AES-256-GCM); only the thread and time stay readable.
+  db.prepare('INSERT INTO chat_messages(thread, role, content, created_at) VALUES(?,?,?,?)').run(thread, role, encrypt(content, 'chat'), nowIso());
 }
 
 export const getChatHistory = (thread, limit = 100) =>
   db
     .prepare('SELECT * FROM (SELECT * FROM chat_messages WHERE thread = ? ORDER BY id DESC LIMIT ?) ORDER BY id ASC')
-    .all(thread, limit);
+    .all(thread, limit)
+    .map((m) => ({ ...m, content: decrypt(m.content, 'chat') }));

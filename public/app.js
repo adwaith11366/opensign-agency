@@ -123,7 +123,7 @@
       const c = tasks.counts;
       $view.innerHTML = `
         <div class="page-head"><div><h1>Your team</h1><p>Eight AI employees. Cards update every 5 seconds.</p></div>
-          <button class="btn primary" onclick="location.hash='#assign'">Assign a task</button></div>
+          <a class="btn primary" href="#assign">Assign a task</a></div>
         ${!sys.ai.available ? `<div class="notice">The AI model is off: ${esc(sys.ai.problem)} Until then Elina, Janis, Liva, Arturs and Rita mark their tasks Blocked. Andris (lead search), Oskars (site audits) and Mara's daily brief work without it.</div>` : ''}
         <div class="grid g4" style="margin-bottom:14px">
           ${[['Queued', c.Queued], ['In progress', c['In Progress']], ['Blocked', c.Blocked], ['Completed', c.Completed]]
@@ -620,6 +620,35 @@
     });
   }
 
+  // ---------- Audit log ----------
+  // Who did what and when: sign-ins and failed ones, two-step codes, lockouts, every change. Kept 365 days.
+  async function viewAudit() {
+    const state = { q: '', actor: '', failed: false };
+    $view.innerHTML = `
+      <div class="page-head"><div><h1>Audit log</h1><p>Every sign-in (and failed one), two-step code, lockout and change made by you, the guest login or a client. No passwords, codes or message text are recorded. Kept for 365 days.</p></div><button class="btn" id="a-csv">Download CSV</button></div>
+      <div class="toolbar"><input type="text" id="a-q" placeholder="Search actions" style="min-width:200px">
+        <select id="a-who"><option value="">Everyone</option><option value="owner">Owner</option><option value="guest">Guest login</option><option value="unknown">Unknown (failed sign-ins)</option></select>
+        <label style="margin:0;font-weight:400"><input type="checkbox" id="a-failed"> failed only</label></div>
+      <div class="panel" style="overflow:auto"><table class="list"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Result</th><th>Address</th></tr></thead><tbody id="a-rows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div>`;
+    let rows = [];
+    const draw = async () => {
+      rows = await api(`/api/audit?limit=500&q=${encodeURIComponent(state.q)}&actor=${encodeURIComponent(state.actor)}${state.failed ? '&failed=1' : ''}`);
+      document.getElementById('a-rows').innerHTML = rows.map((r) => `<tr><td class="small">${fmt(r.at)}</td><td>${esc(r.actor)}</td><td>${esc(r.action)}</td><td>${r.ok ? '<span class="badge s-Completed">ok</span>' : '<span class="badge s-Blocked">failed</span>'}</td><td class="small muted">${esc(r.ip || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>';
+    };
+    document.getElementById('a-q').oninput = (e) => { state.q = e.target.value; draw(); };
+    document.getElementById('a-who').onchange = (e) => { state.actor = e.target.value; draw(); };
+    document.getElementById('a-failed').onchange = (e) => { state.failed = e.target.checked; draw(); };
+    document.getElementById('a-csv').onclick = () => {
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = ['at,actor,role,action,ok,ip', ...rows.map((r) => [r.at, r.actor, r.role, r.action, r.ok, r.ip].map(q).join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+      a.download = `opensign-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    };
+    draw();
+  }
+
   // ---------- Ready to launch ----------
   // Everything prepared for each business while in demo mode; once live, Send all approved (asked twice).
   const STATE = { none: ['Not written', 's-Blocked'], waiting: ['Waiting for approval', 's-Queued'], approved: ['Approved', 's-Completed'], held: ['Held, ready', 's-Completed'], queued: ['In the send queue', 's-Running'], sent: ['Sent', 's-Completed'] };
@@ -694,6 +723,7 @@
       <div class="grid g2" style="margin-top:14px">
         <div class="panel" id="demo-panel"><h2>Demo mode</h2><div class="muted small">Loading…</div></div>
         <div class="panel" id="guest-panel"><h2>Guest login</h2><div class="muted small">Loading…</div></div>
+        <div class="panel" id="mfa-panel"><h2>Two-step login</h2><div class="muted small">Loading…</div></div>
       </div>
       <div class="panel" style="margin-top:14px"><h2>Start fresh</h2>
         <p class="small muted">Clears old work: every task, project and old email, and every business you do not keep, with its drafts, photos, bookings and orders. Businesses with an animated website are kept, with everything of theirs. You see the full list before anything is deleted.</p>
@@ -754,11 +784,13 @@
       if (back) back.onclick = async () => { try { await api('/api/demo-mode', { method: 'POST', body: { on: true } }); toast('Back in demo mode'); drawDemo(); drawModeBar(); } catch (err) { toast(err.message); } };
       // The guest login (for a professor or a visitor): owner only.
       const g = document.getElementById('guest-panel');
+      if (!owner) document.getElementById('mfa-panel').innerHTML = '<h2>Two-step login</h2><p class="small muted">The guest login always asks for a code from an authenticator app. Only the owner can change it.</p>';
       if (!owner) { g.innerHTML = '<h2>Guest login</h2><p class="small muted">You are signed in with the guest login. It works while demo mode is on, and cannot change logins, demo mode, or delete anything.</p>'; return; }
       const drawGuest = async (fresh = null) => {
         const info = (await api('/api/guest-login')).login;
         const addr = `${location.origin}/login`;
         g.innerHTML = `<h2>Guest login</h2><p class="small muted">For a professor or a visitor: they see and try the whole agency while demo mode is on, but cannot go live, change logins, reset or delete anything.</p>
+          ${fresh?.mfa ? `<div class="notice"><b>Two-step login for the guest</b> (always on): they scan this QR code with an authenticator app, then type its code after the password. Shown only now.<br><img src="${fresh.mfa.qr}" alt="QR code for the guest login" width="160" height="160" style="display:block;margin:6px 0">Key: <code>${esc(fresh.mfa.secret.replace(/(.{4})/g, '$1 ').trim())}</code></div>` : ''}
           ${fresh ? `<div class="notice">The password is shown only now.<br>Address: <b>${esc(addr)}</b><br>Username: <b>${esc(fresh.username)}</b><br>Password: <b>${esc(fresh.password)}</b><br><button class="btn small" id="g-copy" style="margin-top:6px">Copy all three</button></div>` : ''}
           ${info ? `<p class="small">Username <b>${esc(info.username)}</b> · ${info.on ? 'on' : '<b>turned off</b>'} · ${info.last_login ? `last signed in ${fmt(info.last_login)}` : 'not signed in yet'}</p>` : ''}
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn${info ? '' : ' primary'}" id="g-make">${info ? 'New password' : 'Create guest login'}</button>${info ? `<button class="btn" id="g-toggle">${info.on ? 'Turn off' : 'Turn on'}</button>` : ''}</div>`;
@@ -766,8 +798,30 @@
         const t = document.getElementById('g-toggle');
         if (t) t.onclick = async () => { await api('/api/guest-login', { method: 'PUT', body: { on: !info.on } }); drawGuest(); };
         const cp = document.getElementById('g-copy');
-        if (cp) cp.onclick = async () => { await navigator.clipboard.writeText(`OpenSign AI (demo)\n${addr}\nUsername: ${fresh.username}\nPassword: ${fresh.password}`).catch(() => {}); toast('Copied'); };
+        if (cp) cp.onclick = async () => { await navigator.clipboard.writeText(`OpenSign AI (demo)\n${addr}\nUsername: ${fresh.username}\nPassword: ${fresh.password}${fresh.mfa ? `\nTwo-step key (authenticator app): ${fresh.mfa.secret}` : ''}`).catch(() => {}); toast('Copied'); };
       };
+      // Two-step login for the owner.
+      const drawMfa = async (setup = null) => {
+        const el = document.getElementById('mfa-panel');
+        const m = await api('/api/mfa');
+        el.innerHTML = `<h2>Two-step login</h2>
+          ${m.forcedOff ? '<p class="small bad">Turned off on the server (BOSS_MFA_OFF=1). Remove that setting once you have your phone again.</p>' : ''}
+          ${m.owner
+            ? `<p><b>On.</b> Every sign-in asks for a code from your authenticator app after the password.</p>
+               <form id="mo"><label for="mo-pw">Password</label><input id="mo-pw" type="password" autocomplete="current-password" required style="width:100%"><label for="mo-code">Code from the app</label><input id="mo-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required style="width:100%"><button class="btn" style="margin-top:10px">Turn off</button></form>`
+            : setup
+              ? `<p class="small">1. Scan with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), or type the key.</p><img src="${setup.qr}" alt="QR code for your authenticator app" width="180" height="180" style="display:block;margin:6px 0"><p class="small muted">Key: <code>${esc(setup.secret.replace(/(.{4})/g, '$1 ').trim())}</code></p>
+                 <form id="mn"><label for="mn-code">2. Type the 6-digit code it shows</label><input id="mn-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required style="width:160px"> <button class="btn primary">Turn on</button></form>`
+              : `<p class="small muted">Besides your password, a code from an app on your phone. If you lose the phone, set BOSS_MFA_OFF=1 on the server, sign in, and set it up again.</p>${owner ? '<button class="btn primary" id="mfa-start">Set up two-step login</button>' : ''}`}
+          <p class="small muted" style="margin-top:8px">Guest login: ${m.guest ? 'two-step login on' : 'no two-step login yet (make a new password to add it)'}.</p>`;
+        const st = document.getElementById('mfa-start');
+        if (st) st.onclick = async () => { try { drawMfa(await api('/api/mfa/setup', { method: 'POST' })); } catch (err) { toast(err.message); } };
+        const mn = document.getElementById('mn');
+        if (mn) mn.onsubmit = async (e) => { e.preventDefault(); try { await api('/api/mfa/confirm', { method: 'POST', body: { code: document.getElementById('mn-code').value } }); toast('Two-step login is on'); drawMfa(); } catch (err) { toast(err.message); } };
+        const mo = document.getElementById('mo');
+        if (mo) mo.onsubmit = async (e) => { e.preventDefault(); try { await api('/api/mfa/disable', { method: 'POST', body: { password: document.getElementById('mo-pw').value, code: document.getElementById('mo-code').value } }); toast('Two-step login is off'); drawMfa(); } catch (err) { toast(err.message); } };
+      };
+      drawMfa();
       drawGuest();
     };
     drawDemo();
@@ -813,7 +867,7 @@
   }
 
   // ---------- router ----------
-  const VIEWS = { ...window.agencyPages({ $view, $modal, api, esc, fmt, badge, link, toast, live, parseHash, openTask, loadCounts }), overview: viewOverview, board: viewBoard, assign: viewAssign, reports: viewReports, chat: viewChat, leads: viewLeads, bookings: viewBookings, approvals: viewApprovals, launch: viewLaunch, settings: viewSettings };
+  const VIEWS = { ...window.agencyPages({ $view, $modal, api, esc, fmt, badge, link, toast, live, parseHash, openTask, loadCounts }), overview: viewOverview, board: viewBoard, assign: viewAssign, reports: viewReports, chat: viewChat, leads: viewLeads, bookings: viewBookings, approvals: viewApprovals, launch: viewLaunch, audit: viewAudit, settings: viewSettings };
   async function route() {
     clearInterval(refreshTimer);
     destroyCharts();

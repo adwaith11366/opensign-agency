@@ -3,6 +3,7 @@
 // to their workspace. It waits in Approvals like every email that sells or delivers our work, and goes out only
 // when the Boss approves and sends it.
 
+import { readProfile } from '../security/crypto.js';
 import { db } from '../db/index.js';
 import { addOutput } from '../db/records.js';
 import { bossName } from '../employees/common.js';
@@ -14,7 +15,7 @@ const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; }
 /** The client's login for this workspace, with their profile, or null. */
 const loginOf = (workspaceId) => {
   const a = db.prepare('SELECT email, profile, disabled FROM client_accounts WHERE workspace_id = ?').get(workspaceId);
-  return a && !a.disabled ? { email: a.email || '', profile: parse(a.profile, null) } : null;
+  return a && !a.disabled ? { email: a.email || '', profile: readProfile(a.profile) } : null;
 };
 
 /** The text of the email (the Boss can still edit it before approving). */

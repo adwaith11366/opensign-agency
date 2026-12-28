@@ -31,9 +31,12 @@ import { chat } from '../chat/assistant.js';
 import { answerVisitor, loadKnowledge } from '../chat/visitor.js';
 import { aiAvailable, aiProblem, MODEL, PROVIDER } from '../ai/index.js';
 import { ledgerStatus } from '../ledger/sync.js';
-import { checkCredentials, clientAgencyView, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, loginAllowed, loginFailed, rateLimit, requireBoss, sessionRole, sessionUser } from './auth.js';
-import { checkGuest, createGuestLogin, demoForced, guestBlocked, guestInfo, heldEmails, isDemoMode, setDemoMode, setGuestLogin } from '../workflow/demo.js';
-import { ClientError, changeClientPassword, checkClient, clientAnswerQuote, clientChoosePlan, clientPlans, clientRequestQuote, clientAddPhoto, clientBookings, clientDecideBooking, clientSaveBookingSettings, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail } from '../workflow/clients.js';
+import { accountFailed, accountLocked, accountSucceeded, checkCredentials, clientAgencyView, clearClientCookie, clearCookie, clientSession, issueClientCookie, issueCookie, issueTicket, loginAllowed, loginFailed, rateLimit, readTicket, requireBoss, sessionRole, sessionUser } from './auth.js';
+import { audit, auditLog } from '../security/audit.js';
+import { checkMfa, confirmMfa, disableMfa, forceMfa, mfaEnabled, startMfa } from '../security/mfa.js';
+import { maskForGuest } from '../security/mask.js';
+import { guestAllowed, checkGuest, createGuestLogin, demoForced, guestBlocked, guestInfo, heldEmails, isDemoMode, setDemoMode, setGuestLogin } from '../workflow/demo.js';
+import { ClientError, changeClientPassword, checkClient, clientAnswerQuote, clientChoosePlan, clientPlans, clientRequestQuote, clientAddPhoto, clientBookings, clientDecideBooking, clientSaveBookingSettings, clientProfile, saveClientProfile, clientApprove, clientContent, clientLive, clientLiveChange, clientRemovePhoto, clientSaveMenu, clientSaveTexts, clientUpdateDetails, clientDraftFile, clientMessage, clientProject, clientLoginInfo, createClientLogin, emailClientLogin, setClientEmail, setClientLogin, suggestedLoginEmail, clientPasswordIs } from '../workflow/clients.js';
 import { getSetting, setSetting } from '../db/index.js';
 import { FILES_DIR, SITES_DIR } from '../employees/common.js';
 import { kitFor } from '../employees/kit.js';
@@ -70,6 +73,30 @@ export function createApp() {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Robots-Tag', 'noindex');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    // Over HTTPS (Render): browsers must use HTTPS for a year.
+    if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    // The agency's own pages (sign-in, Command Center, client page): scripts only from this server, no inline code.
+    if (/^\/(login|app|client)\/?$/.test(req.path)) {
+      res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    next();
+  });
+
+  const who = (role) => (role === 'boss' ? 'owner' : 'guest');
+  // Audit: every change made through the API by the owner, the guest login or a client (method, address, result;
+  // never the body, so no passwords or message text). Sign-ins are recorded by their own routes.
+  app.use('/api', (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || /^\/(login|logout|client\/login|client\/logout|public)\b/.test(req.path)) return next();
+    const path = `/api${req.path}`.replace(/[0-9a-f]{32}/g, ':token');
+    res.on('finish', () => {
+      const role = sessionRole(req);
+      const client = role ? null : clientSession(req);
+      if (!role && !client) return;
+      audit({ actor: role ? who(role) : `client #${client}`, role: role || 'client', action: `${req.method} ${path}`, ok: res.statusCode < 400, ip: req.ip });
+    });
     next();
   });
 
@@ -87,20 +114,50 @@ export function createApp() {
   app.get('/', (req, res) => res.redirect(sessionUser(req) ? '/app' : '/login'));
   app.get('/login', (req, res) => res.sendFile(join(PUBLIC_DIR, 'login.html')));
   app.get('/health', (req, res) => res.json({ ok: true }));
+  // Sign-in: the password, then (when two-step login is on) a code from the authenticator app. 5 failures on one
+  // account lock it for 15 minutes; 8 from one address within 10 minutes block that address. All recorded.
+  const tooMany = (req, res, name, actor = 'unknown') => {
+    if (!loginAllowed(req.ip)) { audit({ actor, action: 'sign-in blocked: too many attempts from this address', ok: false, ip: req.ip }); res.status(429).json({ error: 'Too many attempts. Wait 10 minutes.' }); return true; }
+    const mins = accountLocked(name);
+    if (mins) { audit({ actor, action: 'sign-in refused: account locked', ok: false, ip: req.ip }); res.status(429).json({ error: `This account is locked for ${mins} more minute(s) after too many failed sign-ins.` }); return true; }
+    return false;
+  };
+  const signedIn = (req, res, u, role) => {
+    accountSucceeded(u);
+    issueCookie(res, u, req.secure, role);
+    audit({ actor: who(role), role, action: 'signed in', ip: req.ip });
+    res.json({ ok: true, role });
+  };
   app.post('/api/login', (req, res) => {
-    if (!loginAllowed(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes.' });
     const { username, password } = req.body || {};
-    const u = String(username || ''), p = String(password || '');
+    const u = String(username || '').trim(), p = String(password || '');
+    if (tooMany(req, res, u)) return;
     // The Boss, or the guest login (only while it is on and demo mode is on).
     const role = checkCredentials(u, p) ? 'boss' : checkGuest(u, p) ? 'guest' : null;
     if (!role) {
       loginFailed(req.ip);
+      accountFailed(u);
+      audit({ actor: 'unknown', action: 'sign-in failed: wrong username or password', ok: false, ip: req.ip });
       return res.status(401).json({ error: 'Wrong username or password' });
     }
-    issueCookie(res, u.trim(), req.secure, role);
-    res.json({ ok: true, role });
+    if (mfaEnabled(who(role))) return res.json({ mfa: true, ticket: issueTicket({ u, r: role }) });
+    signedIn(req, res, u, role);
+  });
+  app.post('/api/login/mfa', (req, res) => {
+    const t = readTicket(req.body?.ticket);
+    if (!t?.r) return res.status(401).json({ error: 'The sign-in expired. Enter your password again.' });
+    if (tooMany(req, res, t.u, who(t.r))) return;
+    if (t.r === 'guest' && !guestAllowed()) return res.status(401).json({ error: 'The guest login is off.' });
+    if (!checkMfa(who(t.r), req.body?.code)) {
+      loginFailed(req.ip);
+      accountFailed(t.u);
+      audit({ actor: who(t.r), role: t.r, action: 'sign-in failed: wrong two-step code', ok: false, ip: req.ip });
+      return res.status(401).json({ error: 'That code is not right. Use the newest code from your authenticator app.' });
+    }
+    signedIn(req, res, t.u, t.r);
   });
   app.post('/api/logout', (req, res) => {
+    if (sessionRole(req)) audit({ actor: who(sessionRole(req)), role: sessionRole(req), action: 'signed out', ip: req.ip });
     clearCookie(res);
     res.json({ ok: true });
   });
@@ -250,16 +307,61 @@ export function createApp() {
   // ---------- a client's own login: their project only ----------
   app.get('/client', (req, res) => res.sendFile(join(PUBLIC_DIR, clientSession(req) ? 'client.html' : 'client-login.html')));
   app.post('/api/client/login', (req, res) => {
-    if (!loginAllowed(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes.' });
-    const a = checkClient(String(req.body?.email || req.body?.username || ''), String(req.body?.password || ''));
+    const email = String(req.body?.email || req.body?.username || '').trim();
+    if (tooMany(req, res, `client:${email}`)) return;
+    const a = checkClient(email, String(req.body?.password || ''));
     if (!a) {
       loginFailed(req.ip);
+      accountFailed(`client:${email}`);
+      audit({ actor: 'unknown', role: 'client', action: 'client sign-in failed: wrong email or password', ok: false, ip: req.ip });
       return res.status(401).json({ error: 'Wrong email or password' });
     }
+    if (mfaEnabled(a.id)) return res.json({ mfa: true, ticket: issueTicket({ c: a.id, e: email }) });
+    accountSucceeded(`client:${email}`);
     issueClientCookie(res, a.id, req.secure);
+    audit({ actor: `client #${a.id}`, role: 'client', action: 'client signed in', ip: req.ip });
+    res.json({ ok: true });
+  });
+  app.post('/api/client/login/mfa', (req, res) => {
+    const t = readTicket(req.body?.ticket);
+    if (!Number.isInteger(t?.c)) return res.status(401).json({ error: 'The sign-in expired. Enter your password again.' });
+    if (tooMany(req, res, `client:${t.e}`, `client #${t.c}`)) return;
+    if (!checkMfa(t.c, req.body?.code)) {
+      loginFailed(req.ip);
+      accountFailed(`client:${t.e}`);
+      audit({ actor: `client #${t.c}`, role: 'client', action: 'client sign-in failed: wrong two-step code', ok: false, ip: req.ip });
+      return res.status(401).json({ error: 'That code is not right. Use the newest code from your authenticator app.' });
+    }
+    accountSucceeded(`client:${t.e}`);
+    issueClientCookie(res, t.c, req.secure);
+    audit({ actor: `client #${t.c}`, role: 'client', action: 'client signed in', ip: req.ip });
     res.json({ ok: true });
   });
   app.post('/api/client/logout', (req, res) => { clearClientCookie(res); res.json({ ok: true }); });
+  // Two-step login for a client: their choice, in their own page.
+  app.get('/api/client/mfa', (req, res) => { const id = clientSession(req); id ? res.json({ enabled: mfaEnabled(id) }) : res.status(401).json({ error: 'Please sign in.' }); });
+  app.post('/api/client/mfa/setup', wrap(async (req, res) => {
+    const id = clientSession(req);
+    if (!id || clientAgencyView(req)) return res.status(403).json({ error: 'Only the client can set this up, signed in with their own password.' });
+    const a = db.prepare('SELECT email FROM client_accounts WHERE id = ?').get(id);
+    res.json(await startMfa(id, a?.email || `client ${id}`));
+  }));
+  app.post('/api/client/mfa/confirm', (req, res) => {
+    const id = clientSession(req);
+    if (!id || clientAgencyView(req)) return res.status(403).json({ error: 'Please sign in.' });
+    const ok = confirmMfa(id, req.body?.code);
+    audit({ actor: `client #${id}`, role: 'client', action: ok ? 'two-step login turned on' : 'two-step setup: wrong code', ok, ip: req.ip });
+    ok ? res.json({ ok: true }) : res.status(400).json({ error: 'That code is not right. Type the newest code your app shows.' });
+  });
+  app.post('/api/client/mfa/disable', (req, res) => {
+    const id = clientSession(req);
+    if (!id || clientAgencyView(req)) return res.status(403).json({ error: 'Please sign in.' });
+    const ok = clientPasswordIs(id, req.body?.password) && checkMfa(id, req.body?.code);
+    audit({ actor: `client #${id}`, role: 'client', action: ok ? 'two-step login turned off' : 'turning two-step login off refused', ok, ip: req.ip });
+    if (!ok) return res.status(401).json({ error: 'Your password or code is not right.' });
+    disableMfa(id);
+    res.json({ ok: true });
+  });
   const asClient = (fn) => wrap(async (req, res) => {
     const id = clientSession(req);
     if (!id) return res.status(401).json({ error: 'Please sign in.' });
@@ -314,6 +416,13 @@ export function createApp() {
   });
 
   app.use(['/app', '/files', '/api'], requireBoss);
+  // The guest login never sees an email address or phone number in full (data minimisation, see security/mask.js).
+  app.use('/api', (req, res, next) => {
+    if (sessionRole(req) !== 'guest') return next();
+    const json = res.json.bind(res);
+    res.json = (body) => json(maskForGuest(body));
+    next();
+  });
   // The guest login sees and tries everything, except the switches that matter and anything that deletes.
   app.use('/api', (req, res, next) => {
     if (sessionRole(req) === 'guest' && guestBlocked(req.method, req.baseUrl + req.path)) return res.status(403).json({ error: 'The guest login cannot do this. Only the owner of the agency can.' });
@@ -343,10 +452,40 @@ export function createApp() {
   }));
   app.get('/api/held-emails', wrap((req, res) => res.json(heldEmails())));
   app.get('/api/guest-login', wrap((req, res) => res.json({ login: guestInfo() })));
-  app.post('/api/guest-login', wrap((req, res) => res.json(createGuestLogin())));
+  // A new guest login (or new password) always comes with a new two-step secret, shown once to the owner.
+  app.post('/api/guest-login', wrap(async (req, res) => {
+    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'Only the owner can do this.' });
+    const g = createGuestLogin();
+    res.json({ ...g, mfa: await forceMfa('guest', g.username) });
+  }));
+
+  // Two-step login for the owner: set up (QR code), confirm with a code, turn off with password and code.
+  app.get('/api/mfa', (req, res) => res.json({ owner: mfaEnabled('owner'), guest: mfaEnabled('guest'), forcedOff: process.env.BOSS_MFA_OFF === '1' }));
+  app.post('/api/mfa/setup', wrap(async (req, res) => {
+    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'Only the owner can do this.' });
+    res.json(await startMfa('owner', 'owner'));
+  }));
+  app.post('/api/mfa/confirm', (req, res) => {
+    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'Only the owner can do this.' });
+    const ok = confirmMfa('owner', req.body?.code);
+    audit({ actor: 'owner', role: 'boss', action: ok ? 'two-step login turned on' : 'two-step setup: wrong code', ok, ip: req.ip });
+    ok ? res.json({ ok: true }) : res.status(400).json({ error: 'That code is not right. Type the newest code your app shows.' });
+  });
+  app.post('/api/mfa/disable', (req, res) => {
+    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'Only the owner can do this.' });
+    const ok = checkCredentials(String(sessionUser(req) || ''), String(req.body?.password || '')) && checkMfa('owner', req.body?.code);
+    audit({ actor: 'owner', role: 'boss', action: ok ? 'two-step login turned off' : 'turning two-step login off refused', ok, ip: req.ip });
+    if (!ok) return res.status(401).json({ error: 'Your password or code is not right.' });
+    disableMfa('owner');
+    res.json({ ok: true });
+  });
+  // The audit log (the guest sees it with addresses masked).
+  app.get('/api/audit', wrap((req, res) => res.json(auditLog({ limit: req.query.limit, actor: req.query.actor || undefined, action: req.query.q || undefined, failedOnly: req.query.failed === '1' }))));
   app.put('/api/guest-login', wrap((req, res) => { try { res.json(setGuestLogin(Boolean(req.body?.on))); } catch (err) { res.status(400).json({ error: err.message }); } }));
   // "Open as the client": the agency sees this workspace exactly as its client does, without their password.
   app.post('/api/workspaces/:id/view-as-client', wrap((req, res) => {
+    // Real clients' pages stay private from the guest login: it uses its own demo client login.
+    if (sessionRole(req) !== 'boss') return res.status(403).json({ error: 'The guest login cannot open a client\'s page. Use the demo client login.' });
     const id = Number(req.params.id);
     if (!getWorkspace(id)) return res.status(404).json({ error: 'Workspace not found' });
     let a = db.prepare('SELECT id, disabled FROM client_accounts WHERE workspace_id = ?').get(id);

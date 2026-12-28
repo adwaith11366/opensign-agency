@@ -581,12 +581,13 @@ window.agencyPages = ({ $view, $modal, api, esc, fmt, badge, link, toast, live, 
       ${lead ? `<div class="notice">Showing photos of <b>${esc(lead.name)}</b>. <a href="#" id="ph-details">Business details</a></div>` : ''}
       <h2 style="margin:6px 0 10px">Opening videos (${r.videos.length})</h2>
       <p class="muted small" style="margin-top:-4px">Free Pexels clips. Each site gets one that suits it (for restaurants, by cuisine: pizza, burgers, sushi, kebab, pasta, steak). Hover to play.</p>
-      <div class="photo-grid">${r.videos.map((v) => `<figure><video src="${esc(v.src)}" poster="${esc(v.poster)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video><figcaption>${esc(v.subject)} · ${esc(v.by)} · ${v.seconds}s</figcaption><button class="btn small" data-hide="${esc(v.id)}">Don't use</button></figure>`).join('')}</div>
+      <div class="photo-grid">${r.videos.map((v) => `<figure><video src="${esc(v.src)}" poster="${esc(v.poster)}" muted loop playsinline preload="none"></video><figcaption>${esc(v.subject)} · ${esc(v.by)} · ${v.seconds}s</figcaption><button class="btn small" data-hide="${esc(v.id)}">Don't use</button></figure>`).join('')}</div>
       ${r.library ? `<h2 style="margin:6px 0 10px">Opening-shot candidates (${r.library.heroes.length})</h2><div class="photo-grid">${r.library.heroes.map((p) => pic(p, `<button class="btn small" data-hide="${esc(p.id)}">Don't use</button>`)).join('')}</div>
         <h2 style="margin:16px 0 10px">Library photos (${r.library.photos.length})</h2><div class="photo-grid">${r.library.photos.map((p) => pic(p, `<button class="btn small" data-hide="${esc(p.id)}">Don't use</button>`)).join('')}</div>` : ''}
       <h2 style="margin:16px 0 10px">Added by you (${r.added.length})</h2>
       <div class="photo-grid">${r.added.map((p) => pic(p, `<button class="btn small danger" data-del="${p.id}">Remove</button>`)).join('') || '<div class="panel empty">None yet.</div>'}</div>`;
     $view.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => (location.hash = b.dataset.g ? `#photos?group=${b.dataset.g}` : '#photos')));
+    $view.querySelectorAll('.photo-grid video').forEach((v) => { v.onmouseenter = () => v.play().catch(() => {}); v.onmouseleave = () => v.pause(); });
     const d = document.getElementById('ph-details');
     if (d) d.onclick = (e) => { e.preventDefault(); openDetails(lead.id, () => viewPhotos(params)); };
     $view.querySelectorAll('[data-hide]').forEach((b) => (b.onclick = () => run(() => post(`/api/photos/library/${b.dataset.hide}`, { hide: true }), 'The agents will not use it', () => viewPhotos(params))));

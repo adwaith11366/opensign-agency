@@ -1,4 +1,5 @@
 // Client email: sends one approved message per Boss click, and turns replies into tasks for Janis.
+import { readProfile } from '../security/crypto.js';
 import { db, nowIso, tx } from '../db/index.js';
 import { callMailScript, mailScriptConfigured, sendMail } from '../bridges/email.js';
 import { getLead, getOutput, setOutputStatus, updateLead } from '../db/records.js';
@@ -20,7 +21,7 @@ export function recipientFor(o) {
   // The finished email goes to the client's own address (their profile, else their login), else the business's.
   const login = o.kind === 'finished_message' ? db.prepare('SELECT a.email, a.profile FROM client_accounts a JOIN workspaces w ON w.id = a.workspace_id WHERE w.lead_id = ? AND a.disabled = 0 ORDER BY w.id DESC LIMIT 1').get(lead.id) : null;
   let mine = null;
-  try { mine = login ? JSON.parse(login.profile || 'null')?.contactEmail || login.email : null; } catch { mine = login?.email || null; }
+  mine = login ? readProfile(login.profile)?.contactEmail || login.email : null;
   const to = String(mine || lead.email || '').trim();
   if (!ADDRESS.test(to)) return { to: null, why: 'the lead has no single valid email address' };
   if (NO_CONTACT.includes(lead.status) && !(o.kind === 'reply' && lead.status === 'Not interested')) return { to: null, why: `the lead is marked "${lead.status}"` };
