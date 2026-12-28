@@ -27,6 +27,7 @@ decided, what is next, and what the Boss still has to decide or set up.
 
 | Commit | What |
 | --- | --- |
+| 871ea64 | Security for the coursework: two-step login (TOTP) for owner, guest and clients; AES-256-GCM encryption at rest (chat, workspace messages, client profiles, two-step secrets) with key rotation; account lockout; audit log page; guest sees emails and phones masked; CSP/HSTS headers; CI on GitHub (tests, npm audit, gitleaks) and Dependabot; nodemailer and Sheets library upgraded (npm audit 0) |
 | 7e15f16 | Workflow polish: "Hold (demo mode)" button and a "Held, ready" mark in Approvals; a Ready to launch page (each business, what is ready, what is missing); Send all approved after going live, at a steady pace within the daily limit, with Stop; every send to a business is confirmed twice (a yes, then typing SEND); going live checks the Gmail script and, if it is in test mode, asks twice more (typing TEST MODE) |
 | 20d0cdb | All of Latvia: Andris searches any Latvian town by name, Riga's districts, or the whole country town by town (largest first); each business keeps its own town; the Leads page filters by town |
 | 5e7d54f | Plans and payment, a first version without a payment provider: Starter €10.99, Pro €24.99, Business €59.99 a month and a one-time project by quote; the Boss confirms plans and writes quotes |
@@ -46,6 +47,19 @@ decided, what is next, and what the Boss still has to decide or set up.
 | 161026f, 5e61796 | Client login emailed straight away |
 | 9d4733a | Start fresh: clear old work, keep businesses with animated websites |
 | dca95db | Email logins, removable details, corner watermark, phone menu |
+
+## Coursework submission (started 28 December 2026)
+
+The Information Security, Protection and Cryptography project (RNU) needs one ZIP with the report (42 sections),
+PRD, TRD, security design, threat model, UI/UX, flows, diagrams, implementation plan, security testing report,
+source code, demo data, screenshots, a 25-slide PPTX and PDF, a screen recording link, and a credentials document.
+Decided: the lecturer uses the real Render site with the guest login (two-step login always on, emails and phones
+masked) and a demo client login to a made-up business; no personal or live keys in the ZIP, report, slides or video.
+Done: the missing security features (commit 871ea64). Next: the demo client business, then the documents,
+diagrams, screenshots, slides and ZIP. Still needed from the user: name, student ID, programme, semester and year,
+supervisor, submission date, proof of the lecturer's approval of the proposal; the user records the video, takes
+the daily-email screenshots (3 days) and uploads to Google Drive. The AI-usage declaration (section 41) must list
+Claude Code truthfully. The agency must stay in demo mode until grading ends, or the guest login stops working.
 
 ## Where we stopped (22 December 2026)
 
