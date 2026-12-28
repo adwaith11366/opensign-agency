@@ -320,7 +320,7 @@ Secrets are set in Render's dashboard (`sync: false` in `render.yaml`), never in
 
 ## CI/CD pipeline
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request: the test suite (133 tests), `npm audit --omit=dev --audit-level=high`, and a gitleaks scan of the whole history for secrets. Dependabot opens weekly pull requests for outdated npm packages and GitHub Actions. Deployment is manual (`autoDeploy: false`): the owner deploys a tested commit from Render's dashboard, so nothing reaches the live site without a decision.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request: the test suite (138 tests), `npm audit --omit=dev --audit-level=high`, and a gitleaks scan of the whole history for secrets. Dependabot opens weekly pull requests for outdated npm packages and GitHub Actions. Deployment is manual (`autoDeploy: false`): the owner deploys a tested commit from Render's dashboard, so nothing reaches the live site without a decision.
 
 # Integrations
 

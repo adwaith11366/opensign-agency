@@ -16,7 +16,7 @@
     "task:update": "node scripts/update-task.js",
     "brief": "node scripts/send-daily-brief.js",
     "brief:preview": "node scripts/send-daily-brief.js --dry-run",
-    "test": "node --import ./test/env.js --test"
+    "test": "node --import ./scripts/testing-env.js --test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

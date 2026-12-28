@@ -1,0 +1,27 @@
+# OWASP ZAP baseline scan of the hosted agency. Started by hand (Actions, "ZAP baseline", Run workflow) with the
+# public URL; the report is attached to the run as an artifact. Passive scan only: it does not attack or sign in.
+name: ZAP baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Public URL of the agency (https://...)
+        required: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ZAP baseline scan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ github.event.inputs.url }}
+          allow_issue_writing: false
+          fail_action: false
+          cmd_options: '-a'
