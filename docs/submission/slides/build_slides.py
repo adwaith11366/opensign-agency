@@ -39,6 +39,12 @@ def slide(title, notes=''):
 
 def picture(s, path, x, y, maxw, maxh):
     path = os.path.join(SUB, path)
+    # A smaller copy for the slide (the originals are full size).
+    small = os.path.join('/tmp', 'opensign-slide-' + os.path.basename(path).replace('.png', '.jpg' if '/screens/' in path else '.png'))
+    with Image.open(path) as im:
+        im.thumbnail((1800, 1800))
+        (im.convert('RGB').save(small, quality=82) if small.endswith('.jpg') else im.save(small, optimize=True))
+    path = small
     with Image.open(path) as im: iw, ih = im.size
     r = min(maxw / iw, maxh / ih)
     w, h = int(iw * r), int(ih * r)
