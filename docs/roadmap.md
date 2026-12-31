@@ -62,6 +62,23 @@ supervisor, submission date, proof of the lecturer's approval of the proposal; t
 the daily-email screenshots (3 days) and uploads to Google Drive. The AI-usage declaration (section 41) must list
 Claude Code truthfully. The agency must stay in demo mode until grading ends, or the guest login stops working.
 
+## Coursework status (31 December 2026)
+
+Written and built (Markdown sources in `docs/submission/`, Word and PDF built with pandoc and LibreOffice): Agency
+Proposal, Agency Plan, PRD, TRD, Security and Cryptography Design, Threat Model, UI/UX Design (wireframes and 27
+screenshots), Application Flow, System Architecture and Backend Schema (20 diagrams), Implementation Plan, Security
+Testing Report, the Final Report (sections 2 to 42, assembled by `docs/submission/report/build_report.py`), the
+25-slide presentation with speaker notes (`docs/submission/slides/build_slides.py`), the README, and the ZIP
+packaging script (`docs/submission/make_zip.py`). The credentials document and the ZIP's `.env` are kept outside
+the repository. A trial ZIP was extracted and run as the lecturer would: 138 tests pass, the demo data opens.
+
+Still needed from the user: name, student ID, programme, semester and academic year, supervisor, submission date
+(saved as `docs/submission/report/cover.json`: name, id, programme, supervisor, semester, date), the Render address,
+proof of the lecturer's approval of the proposal, the screen recording link, and the hosted-system evidence:
+`scripts/security-check.mjs <URL> --chatbot demo-kafejnica`, the ZAP workflow, SSL Labs and securityheaders.com,
+screenshots of Mara answering the six questions next to the board and the sheet, the Google Sheet, and the daily
+email on three different days.
+
 ## Where we stopped (22 December 2026)
 
 All of Latvia and the workflow polish are done (see the table above). Other countries were discussed and parked for later: Spain,
