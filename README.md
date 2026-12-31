@@ -1,82 +1,100 @@
 # OpenSign AI
 
-An autonomous AI agency in Riga, Latvia. Eight AI employees find local businesses with no website or online booking, write to them, build their landing page, booking form and chatbot, and check their sites every month. The Boss approves every client-facing message, design and demo in the Boss Command Center.
+An autonomous AI agency for small businesses in Latvia. Eight AI employees (a project manager and seven specialists) find local businesses with no website or online booking, build each one a demo website with a booking form and a chatbot, write to the owner, and turn interested businesses into clients with their own workspace. The human owner (the Boss) directs them from the Boss Command Center and approves everything before it reaches a business. Every task is written to a Google Sheet ledger, and a daily email brief reports what was done.
 
-| Employee | Role | Installed ai-employees kit | Needs the AI model |
-| --- | --- | --- | --- |
-| Mara | Project Manager (Chief of Staff) | chief-of-staff | to plan; routes by keyword without it |
-| Andris | Lead Scout | gtm-engineer | no (OpenStreetMap) |
-| Elina | Outreach and Content Writer | sales-employee | yes |
-| Janis | Sales and Intake | sales-employee | yes |
-| Liva | Brand Designer | social-media-employee | yes |
-| Arturs | Web Builder | web-dev-employee | yes |
-| Rita | Chatbot Engineer | customer-satisfaction-employee | yes |
-| Oskars | Site Care Auditor | seo-employee | no (summary with Claude) |
+- GitHub: https://github.com/adwaith11366/opensign-agency
+- Live URL, test logins and the screen recording link: see `Credentials_and_Access.pdf` in the submission ZIP (never in this repository).
+- Documentation: `docs/submission/` (PRD, TRD, security and cryptography design, threat model, UI/UX, flows, schema and diagrams, implementation plan, security testing report).
 
-## How it works
+| Employee | Role | ai-employees kit |
+| --- | --- | --- |
+| Mara | Project Manager (Chief of Staff) | chief-of-staff |
+| Andris | Lead Scout | gtm-engineer |
+| Elina | Outreach and Content Writer | sales-employee |
+| Janis | Sales and Intake | sales-employee |
+| Liva | Brand Designer | social-media-employee |
+| Arturs | Web Builder | web-dev-employee |
+| Rita | Chatbot Engineer | customer-satisfaction-employee |
+| Oskars | Site Care Auditor | seo-employee |
 
-```
-Boss ──(dashboard, chat)──> tasks table (SQLite on a PC, Turso when hosted) ──mirror──> Google Sheet ledger
-                                   │
-                         worker (every 4 s): each idle employee takes its next Queued task
-                                   │            In Progress -> Completed or Blocked (with the reason)
-                                   ▼
-                     outputs: leads, drafts, posts, brand kits, sites, chatbots, audits
-                                   │
-                     Approvals page: the Boss approves -> next stage is queued automatically
-                                   │
-                     Mara: daily brief email at 08:00 Riga time, logged as a task
-```
+## Technologies
 
-Client pipeline: Andris finds leads → Elina drafts first messages → (Boss approves and sends) → Janis reads the reply and writes the brief → Liva makes the brand kit → (Boss approves) → Arturs builds the demo page with a booking form → (Boss approves) → Rita adds the chatbot → Oskars audits the live sites.
+Node.js 22 (ES modules), Express 5, SQLite through libSQL (Turso when hosted), plain HTML/CSS/JavaScript (no framework) with Chart.js, the Google Sheets API, a Gmail Apps Script webhook (or Brevo) for email, Groq, Anthropic or a local Ollama model for the AI employees, OpenStreetMap (Overpass, Nominatim) for business listings, Render for hosting, GitHub Actions for CI. Cryptography uses Node's built-in `node:crypto` only: scrypt, HMAC-SHA256, TOTP (RFC 6238), AES-256-GCM, HKDF.
 
-## Run it locally
+## Installation and setup
 
-```powershell
+Requirements: Node.js 22 or newer, npm, git.
+
+```bash
+git clone https://github.com/adwaith11366/opensign-agency.git
+cd opensign-agency
 npm install
-npm test
-npm start
+cp .env.example .env      # then fill in the values (next section)
+npm test                  # 138 tests, no network needed
+npm start                 # http://localhost:3000
 ```
 
-Open http://localhost:3000 and sign in with `BOSS_USERNAME` and `BOSS_PASSWORD` from `.env`.
+Sign in at http://localhost:3000/login with `BOSS_USERNAME` (or `BOSS_EMAIL`) and `BOSS_PASSWORD` from `.env`. The agency starts in demo mode: everything works, nothing is emailed to businesses.
 
-Settings in `.env` (see `.env.example`):
+## Environment variables
 
-- `AI_PROVIDER=ollama` (default, free): the AI employees and the chat use a local model through Ollama (`OLLAMA_MODEL`, default `qwen3.5:4b`). Keep the Ollama app running. `AI_PROVIDER=anthropic` with `ANTHROPIC_API_KEY` uses the paid Claude API instead. Without a working model, AI tasks are marked Blocked with the reason.
-- `LEDGER_SHEET_ID` + `service-account.json`: mirrors every task into the Google Sheet. See [docs/google-setup.md](docs/google-setup.md).
-- `GMAIL_USER` + `GMAIL_APP_PASSWORD`: sends the daily brief.
+Every variable is listed, without values, in `.env.example`; the TRD has the full table. The ones you need:
 
-## ai-employees kits
+| Variable | Purpose |
+| --- | --- |
+| `BOSS_EMAIL` or `BOSS_USERNAME`, `BOSS_PASSWORD` | The owner's sign-in |
+| `SESSION_SECRET` | At least 16 random characters; signs cookies |
+| `DATA_ENCRYPTION_KEY` | 64 hex characters; AES-256 key for data at rest (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
+| `AI_PROVIDER` and its key | `groq` + `GROQ_API_KEY`, `anthropic` + `ANTHROPIC_API_KEY`, or `ollama` (local, free) |
+| `LEDGER_SHEET_ID` + `GOOGLE_SERVICE_ACCOUNT_FILE` (or `_BASE64`) | The Google Sheet ledger |
+| `MAIL_WEBHOOK_URL`, `MAIL_WEBHOOK_SECRET` (or `BREVO_API_KEY`) | Email and the daily brief |
+| `USE_TURSO`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Hosted database (otherwise a local SQLite file in `data/`) |
+| `PUBLIC_URL` | The public address, for links in emails |
 
-Each employee has its own kit from https://github.com/markfulton/ai-employees (MIT, Mark Fulton), installed with the repository's own installer into `employees/<name>/`. The installer wrote each `.installed.json` receipt. `src/employees/kit.js` gives the kit's role areas and the agency's rules (the `Corrections` section of each `ROLE.md`) to the AI model on every task and chat. The kits' own scheduled routines are not used: this app's worker does the scheduling, and the workflows in `src/employees/` are this project's own code.
+`.env` is in `.gitignore`. Never commit it.
 
-## Hosting (free plans, no card)
+## Configuring the AI employees (.installed.json)
 
-- App and worker: Render, set up by `render.yaml`. Secrets are typed into Render, never stored in this repository.
-- Database and generated files: Turso (`USE_TURSO=1`). `node scripts/copy-to-turso.js` copies a local database into an empty Turso database once.
-- AI: Groq (`AI_PROVIDER=groq`).
-- Daily email: the Google Apps Script in `docs/mail-script.gs`, which also visits the app every 10 minutes so it stays awake.
+Each employee's kit from https://github.com/markfulton/ai-employees (MIT licence, Mark Fulton) is installed in `employees/<name>/` by that repository's installer, which writes the `.installed.json` receipt: the kit's slug and version, the install date and a hash of every installed file. `src/config/employees.js` maps each employee to its kit, role and KPIs; `src/employees/kit.js` gives the kit's role and the agency's rules to the AI model on every task. To update a kit, run its installer again in `employees/<name>/`; the new receipt records the new version and hashes. The workflows themselves are this project's code in `src/employees/`.
 
-Security: Boss-only login with limits on wrong passwords; AI-written pages run sandboxed; draft sites are private until approved; public endpoints are rate limited. See `test/security.test.js`.
-## Dashboard modules
+## Running the frontend, backend and automation bridges
 
-- Employees: a card per employee with role, current task, active or idle, and today's output.
-- Task board: every task in columns or a table, with filters by employee, status, priority, date; click for details, output and history.
-- Assign a task: to Mara (she plans and delegates) or any employee.
-- Reports: daily and weekly, per employee and agency KPIs, charts, CSV download, print to PDF.
-- Chat: with Mara or any employee. Answers come from tool calls on the live database; it can create tasks. History is saved.
-- Leads, Approvals, Settings.
+One process runs everything: `npm start` serves the Boss Command Center (`/app`), the client page (`/client`), the public demo websites (`/sites`) and the API (`/api`), and starts the worker (every 4 seconds each idle employee takes its next task), the ledger sync (retries every minute), the mail check (every 10 minutes), the send queue and the daily brief schedule (08:00 Europe/Riga).
 
-## Ledger columns
+Bridges:
 
-Task ID, Timestamp, Assigned By, Agent Name, Task Description, Priority, Status (Queued / In Progress / Blocked / Completed), Output / Result Link, Completion Time, then Deadline, Blocked Reason and Updated At.
+- Google Sheet ledger: follow `docs/google-setup.md`, then `npm run setup:sheet` creates the Ledger tab with its headers, dropdowns and colours. `npm run ledger` prints it.
+- Email: paste `docs/mail-script.gs` into a Google Apps Script in the agency's Gmail account, deploy it as a web app, and put its URL and secret in `MAIL_WEBHOOK_URL` and `MAIL_WEBHOOK_SECRET`. On a PC you can send through a Gmail account directly instead: `npm run setup:gmail` saves its address and app password into `.env`. `npm run brief:preview` shows the daily brief without sending.
+- Tasks from the command line: `npm run task:add`, `npm run task:update`.
+
+## Importing the database and the ledger
+
+- Local: the database is `data/agency.db` (SQLite). To use an exported database, put the file there (or set `DATABASE_PATH`) and start the app; missing tables and columns are added at start, and personal data written before encryption is encrypted at start.
+- Hosted: `node scripts/copy-to-turso.js` copies a local database into an empty Turso database once.
+- Ledger: point `LEDGER_SHEET_ID` at a copy of the sheet, run `npm run setup:sheet`; tasks not yet in the sheet are written within a minute.
+
+## Deployment (Render)
+
+1. Create a Turso database (EU region) and a Render web service from this repository; `render.yaml` sets Node 22, `npm start`, and the variable names.
+2. In Render, set the secret variables (`sync: false` in `render.yaml`); `SESSION_SECRET` and `DATA_ENCRYPTION_KEY` are generated by Render.
+3. Deploy with Manual Deploy (auto-deploy is off on purpose), open `/health`, then sign in.
+4. In Settings: set up two-step login for the owner; create the guest login and the demo client for testing.
+5. Optional: GitHub, Actions, "ZAP baseline", Run workflow with the public URL; and `node scripts/security-check.mjs <public URL>`.
+
+## Security
+
+Owner, guest and client logins with scrypt-hashed passwords and TOTP two-step login; HMAC-signed cookies (HttpOnly, Secure, SameSite); account lockout and rate limits; role checks on the server; contact details masked for the guest login; AES-256-GCM encryption of chat history, client messages, profiles and two-step secrets, with key rotation (`scripts/rotate-data-key.js`); strict Content-Security-Policy, HSTS and other headers; sandboxed demo sites; an audit log; demo mode and two confirmations before any email reaches a business; agents that treat web, email and visitor text as data. CI runs the tests, `npm audit` and a gitleaks secret scan on every push. See `docs/submission/Security_and_Cryptography_Design.md`.
 
 ## Code map
 
-- `server.js`: starts the web server, the worker and the brief schedule.
-- `src/workflow/`: tasks, the worker, approval gates.
-- `src/employees/`: one file per employee.
-- `src/chat/`: Boss chat (`assistant.js`) and the client-site chatbot (`visitor.js`).
+- `server.js`: starts the web server, the worker and the schedules.
+- `src/server/`: routes (`app.js`), sessions, tickets and lockout (`auth.js`).
+- `src/security/`: encryption, TOTP, two-step login, audit log, guest masking, encryption migration.
+- `src/workflow/`: tasks, worker, approvals, sending, workspaces, clients, bookings, plans, demo mode, demo client.
+- `src/employees/`: one file per employee, the website builder and the lead search.
+- `src/chat/`: the Boss chat (`assistant.js`) and the website chatbot (`visitor.js`).
 - `src/reports/`: reports, KPIs and the daily brief.
-- `src/bridges/`: Google Sheets and Gmail.
-- `public/`: the dashboard and the chat widget.
+- `src/bridges/`, `src/ledger/`: Google Sheets and email.
+- `public/`: the Command Center, the client page and the sign-in pages.
+- `templates/cinematic/`: the demo website template.
+- `test/`: 138 automated tests. `scripts/`: setup, ledger, security check, key rotation.
